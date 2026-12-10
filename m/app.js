@@ -47,7 +47,7 @@ home.addEventListener("click", (e) => {
   else { tryLandscape(); start("walk"); }
 });
 platPg.addEventListener("click", (e) => {
-  const t = e.target.closest("button[data-p]"); if (t) { tryLandscape(); start("ride", +t.dataset.p); return; }
+  const t = e.target.closest("button[data-p]"); if (t) { openPlanPv(+t.dataset.p); return; }
   if (e.target.closest(".back")) back();
 });
 pick.addEventListener("click", (e) => { if (e.target.closest(".back")) back(); });
@@ -182,6 +182,8 @@ const held = new Set();
 function press(code, key, on) { if (on && !held.has(code)) { held.add(code); window.__key(code, key, "down"); } else if (!on && held.has(code)) { held.delete(code); window.__key(code, key, "up"); } }
 const tap = (code, key) => window.__key(code, key);
 window.__lookK = +(sget("m-look") || 1) || 1;
+window.__mspd = +(sget("m-spd") || 0.5) || 0.5;
+window.__mfov = +(sget("m-fov") || 68) || 68;                             // 걸을 때 화각 (설정)                          // 걷는 속도 배율 (player.js 에 PATCH — 기본 0.5)
 
 tc.addEventListener("pointerdown", (e) => {
   if (look) return;
@@ -222,6 +224,7 @@ btns.addEventListener("pointerdown", (e) => {
   else if (a === "e") tap("KeyE", "e");
   else if (a === "next" || a === "skip") tap("Space", " ");
   else if (a === "restart") P?.tour?.jump(0);
+  else if (a === "story") openStory(P?.stops?.[P?.tour?.state?.stop]?.dong);
   else if (a === "exp") $("#exp-btn")?.click();
   else if (a === "back") $("#exp-back")?.click();
   else if (a === "land") tap("KeyV", "v");
@@ -247,8 +250,11 @@ function openSheet() {
     ${m === "walk" ? `<button class="it" data-a="fly" aria-pressed="${fly}">날아다니기<i class="sw"></i></button>` : ""}
     <div class="grp"><span>시간</span><div class="chips">${times.map(([k, n]) => `<button data-time="${k}" aria-pressed="${k === curT}">${n}</button>`).join("")}</div></div>
     <div class="grp"><span>화질</span><div class="chips">${QUAL.map(([k, n]) => `<button data-q="${k}" aria-pressed="${k === quality}">${n}</button>`).join("")}</div><p class="sub">가볍게는 배터리와 열을 아껴요. 선명하게는 최신 휴대폰에서만 권해요.</p></div>
-    <div class="grp"><span>둘러보기 감도</span><input type="range" min="0.5" max="2" step="0.1" value="${window.__lookK || 1}" aria-label="둘러보기 감도"></div>
-    <button class="it" data-a="bw" aria-pressed="${bw}">흑백 화면<i class="sw"></i></button>`;
+    ${m === "walk" ? `<div class="grp"><span>걷는 속도</span><input type="range" data-k="spd" min="0.25" max="1" step="0.05" value="${window.__mspd}" aria-label="걷는 속도"></div>` : ""}
+    ${m === "walk" ? `<div class="grp"><span>화각 (눈 시야)</span><input type="range" data-k="fov" min="50" max="100" step="1" value="${window.__mfov}" aria-label="화각"><p class="sub">넓게 할수록 한 번에 많이 보이고, 좁게 하면 멀미가 덜해요.</p></div>` : ""}
+    <div class="grp"><span>둘러보기 감도</span><input type="range" data-k="look" min="0.5" max="2" step="0.1" value="${window.__lookK || 1}" aria-label="둘러보기 감도"></div>
+    <button class="it" data-a="bw" aria-pressed="${bw}">흑백 화면<i class="sw"></i></button>
+    <button class="it" data-a="fs">${canFull() ? (document.fullscreenElement ? "전체 화면 끄기" : "전체 화면으로") : "주소창 없이 보기"}<small>${canFull() ? "주소창 · 탭을 가려요" : "공유 → 홈 화면에 추가 → 홈 화면의 Makes 로 열기"}</small></button>`;
   sheet.classList.add("on");
 }
 const closeSheet = () => sheet.classList.remove("on");
@@ -265,7 +271,7 @@ sheet.addEventListener("click", (e) => {
   else if (b.dataset.time) { P.settings?.()?.resetSun?.(); P.env?.setPreset?.(b.dataset.time); for (const x of sheet.querySelectorAll("[data-time]")) x.setAttribute("aria-pressed", String(x === b)); }
   else if (b.dataset.q) { quality = b.dataset.q; P.setQuality?.(quality); for (const x of sheet.querySelectorAll("[data-q]")) x.setAttribute("aria-pressed", String(x === b)); }
 });
-sheet.addEventListener("input", (e) => { if (e.target.type === "range") { window.__lookK = +e.target.value; sset("m-look", window.__lookK); } });
+sheet.addEventListener("input", (e) => { if (e.target.type !== "range") return; if (e.target.dataset.k === "spd") { window.__mspd = +e.target.value; sset("m-spd", window.__mspd); } else if (e.target.dataset.k === "fov") { window.__mfov = +e.target.value; sset("m-fov", window.__mfov); applyFov(true); } else { window.__lookK = +e.target.value; sset("m-look", window.__lookK); } });
 $("#mspace-x").addEventListener("click", () => window.__p?.space?.hide?.());
 $("#mrot .keep").addEventListener("click", () => document.body.classList.add("keep-portrait"));
 
@@ -280,6 +286,7 @@ function ui() {
     const sp = P.stops?.[ts.stop], expOn = !!expB?.classList.contains("on");
     if (ts.phase === "hold") {
       if (expOn && sp?.dong) B.push(["exp", `${sp.dong}동 체험하기`, "big"]);
+      if (sp?.dong && STORY[sp.dong]) B.push(["story", "스토리 보기", "story"]);
       const last = ts.stop >= (P.stops?.length || 1) - 1;
       B.push(last ? ["next", "전체 모습 보기", expOn ? "" : "big"] : ["next", ts.stop === 0 ? "출발" : "다음 동", expOn ? "" : "big"]);
       if (sp?.dong && !P.dongInfo?.[sp.dong]?.depot && warmed !== sp.dong && origPrewarm) { warmed = sp.dong; origPrewarm(sp.dong).catch?.(() => null); }   // 그 동 내부 모형을 미리
@@ -304,6 +311,7 @@ function ui() {
     const bt = ([a, t, c]) => `<button data-a="${a}" class="${c}">${esc(t)}</button>`;
     btns.innerHTML = (fl.length ? `<div class="row">${fl.map(bt).join("")}</div>` : "") + rest.map(bt).join("");
   }
+  if (m === "walk") applyFov(false);
   const stickOn = m === "walk";
   stick.style.display = stickOn ? "" : "none";
   document.body.classList.toggle("m-stick", stickOn); document.body.classList.toggle("m-fly", fly);
@@ -316,3 +324,85 @@ if (h0?.m === "inside") show(pick);
 else if (h0?.pick) showPlat();
 else if (h0) start(h0.m, h0.p);
 else show(home);
+
+
+// ── 화각 (걸을 때) ──
+function applyFov(force) {
+  const c = window.__p?.camera; if (!c || window.__p?.mode?.() !== "walk") return;
+  window.__fovWalk = window.__mfov;
+  if (force || Math.abs(c.fov - window.__mfov) > 0.5) { c.fov = window.__mfov; c.updateProjectionMatrix(); }
+}
+
+// ── 전체 화면 ──
+function canFull() { return !!document.documentElement.requestFullscreen && !/iPhone|iPod/.test(navigator.userAgent); }
+const standalone = () => matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches || navigator.standalone === true;
+function toggleFull() {
+  if (canFull()) {
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    else document.documentElement.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation?.lock?.("landscape")).catch(() => {});
+  } else showA2HS(true);
+}
+function showA2HS(force) {
+  if (standalone() || (!force && sget("m-a2hs"))) return;
+  let el = $("#ma2hs");
+  if (!el) {
+    el = document.createElement("div"); el.id = "ma2hs"; el.setAttribute("role", "dialog");
+    el.innerHTML = `<div class="card"><b>주소창 없이 꽉 차게 보기</b><p>아이폰 사파리는 웹페이지가 전체 화면을 쓸 수 없어요. 아래처럼 홈 화면에 추가하면 앱처럼 주소창 없이 열려요.</p>
+      <ol><li>아래(또는 위) 막대의 <b>공유</b> 단추</li><li><b>홈 화면에 추가</b></li><li>홈 화면의 <b>Makes</b> 아이콘으로 열기</li></ol>
+      <button data-a="ok">알겠어요</button></div>`;
+    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-a=ok]")) { el.classList.remove("on"); sset("m-a2hs", 1); } });
+    document.body.append(el);
+  }
+  el.classList.add("on");
+}
+document.addEventListener("click", (e) => { if (e.target.closest("#msheet [data-a=fs]")) { toggleFull(); setTimeout(() => sheet.classList.remove("on"), 50); } }, true);
+if (/iPhone|iPod/.test(navigator.userAgent) && !standalone()) {
+  const hint = document.createElement("button"); hint.className = "a2hs-hint"; hint.textContent = "주소창 없이 꽉 차게 보려면";
+  hint.addEventListener("click", () => showA2HS(true)); home.append(hint);
+}
+
+// ── 플랫폼 평면 미리보기 → 확정하면 출발 ──
+const pv = document.createElement("div"); pv.id = "mpv"; pv.setAttribute("role", "dialog"); platPg.append(pv);
+function openPlanPv(no) {
+  const p = PLATS.find((x) => x.no === no); if (!p) return;
+  const i = PLATS.indexOf(p);
+  pv.innerHTML = `<div class="pvc">
+    <div class="pvh"><b>${p.no}번 플랫폼</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "주거동 타입"} · 평면 (바닥 위 1.2m 에서 자름)</small></div>
+    <div class="pvimg">${p.plan ? `<img src="${esc(p.plan)}" alt="${p.no}번 플랫폼 평면">` : p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : ""}</div>
+    <div class="pvb">
+      <button data-a="prev" ${i <= 0 ? "disabled" : ""} aria-label="이전 플랫폼">‹</button>
+      <button data-a="close">다른 플랫폼 고르기</button>
+      <button data-a="go" class="go">이 플랫폼으로 출발</button>
+      <button data-a="next" ${i >= PLATS.length - 1 ? "disabled" : ""} aria-label="다음 플랫폼">›</button>
+    </div></div>`;
+  pv.dataset.no = no; pv.classList.add("on");
+}
+pv.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const b = e.target.closest("button[data-a]"); if (!b) { if (e.target === pv) pv.classList.remove("on"); return; }
+  const no = +pv.dataset.no, i = PLATS.findIndex((x) => x.no === no);
+  if (b.dataset.a === "close") pv.classList.remove("on");
+  else if (b.dataset.a === "prev" && i > 0) openPlanPv(PLATS[i - 1].no);
+  else if (b.dataset.a === "next" && i < PLATS.length - 1) openPlanPv(PLATS[i + 1].no);
+  else if (b.dataset.a === "go") { pv.classList.remove("on"); tryLandscape(); start("ride", no); }
+});
+
+// ── 동 스토리 (글 · 사진) ──
+const STORY = window.__STORY || {};
+const st = document.createElement("div"); st.id = "mstory"; st.setAttribute("role", "dialog"); document.body.append(st);
+function openStory(d) {
+  const s = STORY[d]; if (!s) return;
+  const para = (t) => String(t || "").split(/\n+/).filter(Boolean).map((x) => `<p>${esc(x)}</p>`).join("");
+  st.innerHTML = `<div class="sc">
+    <header><div><small>${esc(d)}동${s.station ? " · " + esc(s.station) : ""}</small><h2>${esc(s.title || d + "동")}</h2>${s.subtitle ? `<p class="sub">${esc(s.subtitle)}</p>` : ""}</div><button data-a="close" aria-label="닫기">닫기</button></header>
+    <div class="body">
+      ${s.lead ? `<p class="lead">${esc(s.lead)}</p>` : ""}
+      ${para(s.text)}
+      ${(s.imgs || []).length ? `<div class="ph">${s.imgs.map((im) => `<figure><img src="${esc(im.src)}" alt="${esc(im.cap)}" loading="lazy"><figcaption>${esc(im.cap)}</figcaption></figure>`).join("")}</div>` : ""}
+      ${s.arch_title || s.arch_text ? `<h3>${esc(s.arch_title || "건축")}</h3>${para(s.arch_text)}` : ""}
+      ${(s.points || []).length ? `<ul>${s.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+    </div></div>`;
+  st.classList.add("on"); st.querySelector(".body").scrollTop = 0;
+}
+st.addEventListener("click", (e) => { if (e.target === st || e.target.closest("[data-a=close]")) st.classList.remove("on"); });
+for (const ev of ["pointerdown", "touchstart", "touchmove", "wheel"]) st.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });

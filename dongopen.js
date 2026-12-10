@@ -5,7 +5,7 @@ import * as THREE from "three";
 const DUR = 3.8, ss = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, eo = (x) => { x = Math.min(1, Math.max(0, x)); return 1 - (1 - x) ** 3; };
 const CSS = `#dopen{position:fixed;inset:0;z-index:31;pointer-events:none;overflow:hidden;font-family:"Pretendard","Malgun Gothic",system-ui,sans-serif;color:#fff}
 #dopen svg{position:absolute;inset:0;width:100%;height:100%}#dopen line{stroke:#fff;stroke-width:1.4;stroke-opacity:.8;filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}
-#dopen div{position:absolute;left:0;top:0;white-space:normal;padding:.3vh 0;font-size:1.55vh;line-height:1.3;text-shadow:0 1px 7px rgba(0,0,0,.85),0 0 2px rgba(0,0,0,.8);will-change:transform;transition:color .5s,text-shadow .5s}
+#dopen div{position:absolute;left:0;top:0;white-space:nowrap;padding:.3vh 0;font-size:1.55vh;line-height:1.3;text-shadow:0 1px 7px rgba(0,0,0,.85),0 0 2px rgba(0,0,0,.8);will-change:transform;transition:color .5s,text-shadow .5s}
 #dopen b{font-size:2.1vh;font-weight:800;margin-right:.45em}
 #dopen div.hl{color:#ffe1b8;text-shadow:0 1px 7px rgba(0,0,0,.85),0 0 10px rgba(255,120,80,.55)}#dopen div.hl b{color:#ff8a7e}`;   /* 글자 크기는 그대로 — 커지면 이름표 자리가 밀렸음 (2026-12-10) */
 
@@ -20,14 +20,15 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
 #dsec.on{opacity:1}#dsec figure{margin:0;background:rgba(236,236,233,.94);border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.35);overflow:hidden}
 #dsec img{display:block;width:100%;height:27vh;object-fit:contain;background:#e8e8e6}#dsec figcaption{font-size:1.35vh;letter-spacing:.06em;color:#333;padding:.7vh 1vw;border-top:1px solid rgba(0,0,0,.08)}#dsec figcaption b{color:#d8463a;margin-right:.5em}`; document.head.append(s2); }
   const sec = document.createElement("div"); sec.id = "dsec"; document.body.append(sec); let secD = null, secOK = 0;
-  function secFor(d) { if (d === secD) return; secD = d; secOK = 0; sec.innerHTML = ""; if (!d) return;
+  function secFor(d) { return; if (d === secD) return; secD = d; secOK = 0; sec.innerHTML = ""; if (!d) return;
     for (const c of ["A", "B"]) { const f = document.createElement("figure"), im = new Image(); im.onload = () => { secOK++; }; im.onerror = () => { if (/\.png$/.test(im.src)) im.src = `./dsec/${d}_${c}.jpg`; else f.remove(); }; im.src = `./dsec/${d}_${c}.png`;   /* 메인세션이 뽑은 바탕 투명 단면(보기 화면 '도면처럼'), 없으면 화면 캡처 jpg */ const cap = document.createElement("figcaption"); cap.innerHTML = `<b>단면 ${c}-${c}'</b>`; f.append(im, cap); sec.append(f); } }
   const S = { d: null, open: false, p: 0, on: false, ready: false, active: false, hl: null }, cache = new Map(), busy = new Map(), v = new THREE.Vector3(), dir = new THREE.Vector3(), hz = [0, 0, 0, 0], view = { k: 0, c: new THREE.Vector3(), d: 60, pitch: 28, yaw: 0 }, ray = new THREE.Ray(), m2 = new THREE.Vector2();
   const load = (d) => { if (cache.has(d)) return Promise.resolve(cache.get(d)); if (busy.has(d)) return busy.get(d); const j = dongIn().buildOpen(d).then((M) => { busy.delete(d); if (M) { cache.set(d, M); for (const k of [...cache.keys()]) if (cache.size > 2 && k !== d && k !== S.d) { cache.get(k).dispose(); cache.delete(k); } } return M; }).catch((e) => { busy.delete(d); console.warn("[발표] 층 열기 모형", d, e); return null; }); busy.set(d, j); return j; };
   const gapOf = (M) => Math.min(4.2, 30 / Math.max(1, M.levels.length - 1));
   function labels(M) {
     for (const t of tags) { t.e.remove(); t.l.remove(); }
-    tags = M ? M.levels.map((L) => { const e = document.createElement("div"); const b = document.createElement("b"); b.textContent = L.i + "층"; e.append(b, noCode((L.name || "").split(" — ").pop())); el.append(e); const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); svg.append(l); return { e, l, L }; }) : [];
+    const ord = M ? [...M.levels].sort((a, b) => a.fl - b.fl) : [], nB = ord.findIndex((L) => !/지하/.test(L.name || "")), base = nB < 0 ? 0 : nB;   // 지하층이 있으면 지하 1층부터 (F동 — 2026-12-10 사용자)
+    tags = M ? M.levels.map((L) => { const e = document.createElement("div"); const b = document.createElement("b"); const k = ord.indexOf(L); b.textContent = k < base ? `지하 ${base - k}층` : `${k - base + 1}층`; e.append(b, noCode((L.name || "").split(" — ").pop()).replace(/^지하\s*/, "")); el.append(e); const l = document.createElementNS("http://www.w3.org/2000/svg", "line"); svg.append(l); return { e, l, L }; }) : [];
   }
   // 층 하이라이트 (2026-12-09 사용자: 열린 뒤 다음을 누르면 아래층부터 2초씩 한 층씩 → 빨간 테 말고 그 층 바닥면이 연하게 한 번 반짝이게) — 이름표도 같이 밝아짐
   const HL_STEP = 2.0, FLASH = 1.7;   // (2026-12-10 사용자: 바닥 반짝임이 잘 안 보임 → 진한 주황 · 0.78 · 1.7초)
@@ -59,7 +60,7 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
       S.dt = dt; if (S.hl) { S.hl.t += dt; if (!S.open) S.hl = null; }
       if (d !== S.d) { S.hl = null; document.body.classList.remove("fl-open"); if (S.on) { S.p = 0; S.open = false; mount(false); } S.d = d; S.open = false; S.p = 0; tour.state.lift = 0; view.k = 0; view.M = null; if (post.opts.cutHaze === hz) post.opts.cutHaze = null; S.ready = !!(d && cache.has(d)); S.ask = !!d && !S.ready; }
       if (S.ask && ok) { S.ask = false; load(d).then(() => { if (S.d === d) S.ready = cache.has(d); }); }
-      const M = d && cache.get(d), W = innerWidth, H = innerHeight; S.active = !!M; el.style.display = d ? "" : "none"; secFor(d); sec.classList.toggle("on", !!(M && S.hl && S.open && secOK)); if (!M) return;
+      const M = d && cache.get(d), W = innerWidth, H = innerHeight; S.active = !!M; el.style.display = d ? "" : "none"; secFor(d); sec.classList.toggle("on", false);   /* 단면 칸은 뺌 (2026-12-10 사용자: 전체 동에서 단면 빼기) */ if (!M) return;
       if (S.hl && S.hl.t > M.levels.length * HL_STEP + 0.3) S.hl = null;
       const t = S.open ? 1 : 0; if (S.p !== t) { S.p += Math.sign(t - S.p) * dt / DUR; if (Math.abs(S.p - t) < dt / DUR) S.p = t; }
       if (S.p > 0 && !S.on) mount(true); else if (S.p <= 0 && S.on) { view.k = 0; view.M = null; mount(false); }
@@ -74,9 +75,9 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
       for (const i of ord) { pos[i].by = Math.min(pos[i].by, lim); lim = pos[i].by - gap; }
       // 이름표 자리를 부드럽게 따라감 (2026-12-10 사용자: 한 층씩 밝힐 때 글 자리가 바뀜 — 카메라가 돌며 '가장 오른쪽 모서리'가 바뀌면 이름표가 튀었음)
       const kq = 1 - Math.exp(-(S.dt || 0.016) * 5);
-      for (const [ti, q] of tags.entries()) { const P = pos[ti]; if (q.sx == null || !(S.p > 0.5)) { q.sx = P.bx; q.sy = P.by; } else { q.sx += (P.bx - q.sx) * kq; q.sy += (P.by - q.sy) * kq; } P.bx = q.sx; P.by = q.sy; }
+      for (const [ti, q] of tags.entries()) { const P = pos[ti]; if (q.sx == null || !(S.p > 0.5)) { q.sx = P.bx; q.sy = P.by; } else if (!S.hl) { q.sx += (P.bx - q.sx) * kq; q.sy += (P.by - q.sy) * kq; } P.bx = q.sx; P.by = q.sy; }   /* 한 층씩 밝히는 동안은 자리 고정 (2026-12-10 사용자) */
       for (const [ti, q] of tags.entries()) { const { bx, vis } = pos[ti]; let by = pos[ti].by;
-        const x2 = Math.min(W * 0.66, bx + W * 0.03), hiK = S.hl ? (q.L.hk > 0.5 ? 1 : 0.42) : 1, o = (vis ? a : 0) * hiK; q.e.classList.toggle("hl", !!S.hl && q.L.hk > 0.5); q.e.style.opacity = o; q.e.style.maxWidth = Math.max(160, Math.min(W * 0.3, W - x2 - 40)).toFixed(0) + "px"; q.e.style.transform = `translate(${(x2 + 10).toFixed(1)}px,${by.toFixed(1)}px) translateY(-50%)`; q.l.style.opacity = o; q.l.setAttribute("x1", bx + 4); q.l.setAttribute("x2", x2); q.l.setAttribute("y1", by); q.l.setAttribute("y2", by); }
+        const x2 = Math.max(bx + 16, Math.min(W * 0.66, bx + W * 0.03)), hiK = S.hl ? (q.L.hk > 0.5 ? 1 : 0.42) : 1, o = (vis ? a : 0) * hiK; q.e.classList.toggle("hl", !!S.hl && q.L.hk > 0.5); q.e.style.opacity = o; q.e.style.maxWidth = Math.max(160, Math.min(W * 0.3, W - x2 - 40)).toFixed(0) + "px"; q.e.style.transform = `translate(${(x2 + 10).toFixed(1)}px,${by.toFixed(1)}px) translateY(-50%)`; q.l.style.opacity = o; q.l.setAttribute("x1", bx + 4); q.l.setAttribute("x2", x2); q.l.setAttribute("y1", by); q.l.setAttribute("y2", by); }
     },
     toggle() { if (!cache.has(S.d)) return null; S.open = !S.open; if (!S.open) S.hl = null; return S.open; },
     // 층을 아래부터 차례로 밝힘 — 끝나는 데 걸리는 초를 돌려줌 (열려 있지 않으면 null)

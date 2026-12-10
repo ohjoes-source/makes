@@ -1318,7 +1318,7 @@ async function boot() {
   if (Q.get("inside") && !story?.active) { setMode("walk"); dongIn.startFromUrl(); }   // ?inside=A (&e=출입구) — 그 동 출입구 앞에서 걷기
   if (!CAPTURE) renderer.setAnimationLoop((now) => { if (photoBusy) return; const c0 = performance.now(); tick(now); cpuMs += (performance.now() - c0 - cpuMs) * 0.08; });
   else { document.getElementById("fps").style.display = "none"; tick(performance.now(), 0); const keep = () => requestAnimationFrame(keep); keep(); }
-  window.__p = { expr, split, dongOpen, get mode() { return mode; }, sys: sysScene, dongIn, crowdSim, photoShot, vilDet, seaFun, boats, signs, motes, spray, settings: () => settings, rain, life: () => life, elev, memory, space, sound, THREE, scene, camera, renderer, tour, fps, post, env, water, stops, path, man, dongInfo, hmAll, field, player, units, setMode, ride, village, veg, colliders, terrain, phys, birds, story: () => story, startView, SH, ARCH_U, TERR_ORTHO, skirt, roofAt,
+  window.__p = { expr, split, dongOpen, sys: sysScene, dongIn, crowdSim, photoShot, vilDet, seaFun, boats, signs, motes, spray, settings: () => settings, rain, life: () => life, elev, memory, space, sound, THREE, scene, camera, renderer, tour, fps, post, env, water, stops, path, man, dongInfo, hmAll, field, player, units, setMode, ride, village, veg, colliders, terrain, phys, birds, story: () => story, startView, SH, ARCH_U, TERR_ORTHO, skirt, roofAt,
     step: (dt) => tick(performance.now(), dt), hud, savePerf, mode: () => mode,
     setScale: (s) => { scale = s; resize(); }, setQuality: (q) => { quality = q; scale = QUALITY[q].maxScale; applyQuality(); resize(); } };
 }

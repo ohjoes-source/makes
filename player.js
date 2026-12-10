@@ -82,8 +82,8 @@ export function createPlayer({ camera, dom, colliders, groundAt, sea, onLock, ph
   function unstick(x, z, f0, pad = 0.02) {
     const r = (physics.P?.r ?? 0.3) + pad, hb = (physics.P?.h ?? 1.75) - 0.03, hit = (qx, fy, qz) => physics.overlap(qx, fy, qz, r, 0.06, hb);
     if (!hit(x, f0, z)) return false;
-    for (let d = 0.2; d <= 2.4; d += 0.2) for (let a = 0; a < 16; a++) { const qx = x + Math.cos(a * 0.3927) * d, qz = z + Math.sin(a * 0.3927) * d, fy = floorBelow(qx, f0 + 0.9, qz, 2.5); if (fy == null || Math.abs(fy - (f0 - 0.05)) > 0.6) continue;
-      { const dx = qx - x, dz = qz - z, L = Math.hypot(dx, dz) || 1, blk = (yy) => { const h = physics.rayHit?.(x, yy, z, dx / L, 0, dz / L, L); return h != null && h < L - 0.05; }; if (blk(f0 + 0.5) || blk(f0 + 1.2)) continue; }   /* 벽 너머 자리는 안 고름 */
+    for (let d = 0.2; d <= 3.0; d += 0.2) for (let a = 0; a < 16; a++) { const qx = x + Math.cos(a * 0.3927) * d, qz = z + Math.sin(a * 0.3927) * d, fy = floorBelow(qx, f0 + 0.9, qz, 2.5); if (fy == null || Math.abs(fy - (f0 - 0.05)) > 0.6) continue;
+      { const dx = qx - x, dz = qz - z, L = Math.hypot(dx, dz) || 1, blk = (yy) => { const h = physics.rayHit?.(x + dx / L * 0.3, yy, z + dz / L * 0.3, dx / L, 0, dz / L, Math.max(0.01, L - 0.3)); return h != null && h < L - 0.35; };   /* (끼인 벽 속에서 쏘면 바로 맞아 모든 자리를 버렸음 — 0.3m 앞에서 쏨, H동 도킹 로비 2026-12-10) */ if (blk(f0 + 0.5) || blk(f0 + 1.2)) continue; }   /* 벽 너머 자리는 안 고름 */
       if (!hit(qx, fy + 0.05, qz)) { P.pos.set(qx, fy + 0.05, qz); physics.place(P.pos.x, P.pos.y, P.pos.z); return true; } }
     return false;
   }
@@ -107,7 +107,7 @@ export function createPlayer({ camera, dom, colliders, groundAt, sea, onLock, ph
     if (wish.lengthSq() > 0) wish.normalize();
     const run = keys.has("ShiftLeft") || keys.has("ShiftRight");
     if (P.fly) {
-      const sp = run ? 70 : 22;
+      const sp = (run ? 70 : 22) * (window.__MOBILE ? (window.__mspd ?? 0.5) : 1);
       const look = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(P.pitch, P.yaw, 0, "YXZ"));
       const mv = new THREE.Vector3();
       if (keys.has("KeyW")) mv.add(look); if (keys.has("KeyS")) mv.sub(look);
@@ -119,7 +119,7 @@ export function createPlayer({ camera, dom, colliders, groundAt, sea, onLock, ph
       physics?.place(P.pos.x, P.pos.y, P.pos.z);
     } else if (P.swim) {
       // 헤엄 (tidewater 처럼): 수면에 떠서 나아감 · C = 잠수 · Space = 떠오름, 물속에서는 보는 방향으로. 얕아지면 다시 걷기
-      const sp = run ? 3.4 : 1.7, deepNow = P.pos.y < sea - 2.0;
+      const sp = (run ? 3.4 : 1.7) * (window.__MOBILE ? (window.__mspd ?? 0.5) : 1), deepNow = P.pos.y < sea - 2.0;
       const look = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(P.pitch, P.yaw, 0, "YXZ"));
       const mv = new THREE.Vector3();
       if (keys.has("KeyW") || keys.has("ArrowUp")) mv.add(deepNow ? look : fwd);
@@ -140,7 +140,7 @@ export function createPlayer({ camera, dom, colliders, groundAt, sea, onLock, ph
       physics?.place(P.pos.x, P.pos.y, P.pos.z);
     } else if (physics) {
       // Rapier: 이번 프레임 이동(중력 포함)을 넘기면 컨트롤러가 계단 · 비탈 · 벽을 처리해 고친 이동을 돌려줌
-      const sp = run ? 9 : 4.3, acc = P.onGround ? 14 : 3;
+      const sp = (run ? 9 : 4.3) * (window.__MOBILE ? (window.__mspd ?? 0.5) : 1), acc = P.onGround ? 14 : 3;
       P.vel.x += (wish.x * sp - P.vel.x) * Math.min(1, acc * dt);
       P.vel.z += (wish.z * sp - P.vel.z) * Math.min(1, acc * dt);
       P.vel.y = P.onGround && P.vel.y <= 0 ? -1.5 : P.vel.y - 22 * dt;
@@ -162,7 +162,7 @@ export function createPlayer({ camera, dom, colliders, groundAt, sea, onLock, ph
         if (Number.isFinite(kz) && kz < 0.5) P.vel.z *= Math.max(0, kz);
       }
     } else {
-      const sp = run ? 9 : 4.3, acc = P.onGround ? 14 : 3;
+      const sp = (run ? 9 : 4.3) * (window.__MOBILE ? (window.__mspd ?? 0.5) : 1), acc = P.onGround ? 14 : 3;
       P.vel.x += (wish.x * sp - P.vel.x) * Math.min(1, acc * dt);
       P.vel.z += (wish.z * sp - P.vel.z) * Math.min(1, acc * dt);
       P.vel.y -= 22 * dt;

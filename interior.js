@@ -1006,7 +1006,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
   }
 
   // ── 매 프레임 (걷기) ──
-  const _p = new THREE.Vector3();
+  const _p = new THREE.Vector3(), _v1 = new THREE.Vector3();
   function update(dt) {
     st.t += dt;
     if (!player.state.active) { const Dp = st.pin && st.cache.get(st.pin); if (Dp?.on) { lampStep(Dp, dt); return; } if (st.active) leaveAll(); return; }   // (걷지 않아도 고정한 동은 켜 둠 — 둥지 역순 걷기, 2026-12-10)
@@ -1062,10 +1062,13 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     const gNow = field?.at?.(_p.x, _p.z);
     if (player.state.onGround && !player.state.fly) st.safe = _p.clone();
     // 땅이 실 바닥보다 높은 동(F동 지하 · 2층 타워 — 땅이 바닥보다 1.9m 위): 실 · 계단 안에 있고 1.6m 둘레 땅이 발보다 높으면 지형 부딪힘을 끔 (모형 바닥이 받침). 밖으로 나오거나 땅 위로 올라오면 다시 켬
-    { const inM = inside && (!!w0.room || (D.e.stairs || []).some((q) => q.rect && w0.u > q.rect[0] - 0.4 && w0.u < q.rect[2] + 0.4 && w0.v > q.rect[1] - 0.4 && w0.v < q.rect[3] + 0.4));
+    { const sq = inside ? (D.e.stairs || []).filter((q) => q.rect && w0.u > q.rect[0] - 0.4 && w0.u < q.rect[2] + 0.4 && w0.v > q.rect[1] - 0.4 && w0.v < q.rect[3] + 0.4) : [], inM = inside && (!!w0.room || sq.length > 0);
+      // 계단 위(참 포함)에서는 발 대신 그 계단 아래층 바닥과 견줌 — 참 높이에 땅이 있으면 내려가던 사람이 땅 위로 걸어 나가 막혔음 (F동 3 → 2층, 2026-12-10)
+      let ref = _p.y; for (const q of sq) { const fl = (D.meta.levels || []).find((l) => l.i === q.level)?.fl; if (fl != null) ref = Math.min(ref, _v1.set(0, fl, 0).applyMatrix4(D.M).y); }
       let hiG = gNow ?? -1e9; if (inside) for (const [ax, az] of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) { const g = field?.at?.(_p.x + ax, _p.z + az); if (g != null && g > hiG) hiG = g; }
-      const off = !player.state.fly && ((inM && hiG > _p.y + 0.1) || (!!st.terrOff && inside && gNow != null && gNow > _p.y + 0.1));
+      const off = !player.state.fly && ((inM && hiG > ref + 0.1) || (!!st.terrOff && inside && gNow != null && gNow > _p.y + 0.1));
       if (off !== !!st.terrOff) { st.terrOff = off; phys?.setTerrainEnabled?.(!off); } }
+    if (!player.state.onGround && !player.state.fly && !player.state.swim && st.safe && _p.y < st.safe.y - 1.6 && (gNow == null || st.safe.y - gNow > 3)) { player.placeAt(st.safe.x, st.safe.z, st.safe.y + 1.0, player.state.yaw); player.state.vel?.set?.(0, 0, 0); }   // 옥상 · 데크 가장자리에서 떨어지지 않게 (I동 옥상 길 끝에서 15m 떨어졌음 — 2026-12-10)
     if (gNow != null && _p.y < gNow - 6 && !w0.room && !st.terrOff && st.safe) { player.placeAt(st.safe.x, st.safe.z, st.safe.y + 1.0, player.state.yaw); hud?.toast?.("발밑이 비어 있던 자리 — 서 있던 곳으로 되돌림"); }
     const w = w0;
     st.inside = inside && !!w.room && w.room.use !== "테라스";
@@ -1106,7 +1109,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     const D = st.cache.get(d); if (!D) return null; const flOf = (i) => (D.meta.levels || []).find((l) => l.i === i)?.fl, E = D.e.entries || [];
     const g0 = E.find((e) => e.kind === "ground" && /로비/.test(e.name || "")) || E.find((e) => e.kind === "ground"), k = E.find((e) => e.kind === "dock"); if (!g0 || !k || flOf(g0.level) == null || flOf(k.level) == null) return null;
     const pts = [], W = (u, h, v) => new THREE.Vector3(u, h, v).applyMatrix4(D.M), cur = { u: 0, v: 0, h: 0 };
-    const clear = (a, b) => { const A = W(a[0], a[2] + 1.2, a[1]), B = W(b[0], b[2] + 1.2, b[1]), dv = B.clone().sub(A), L = dv.length(); if (L < 0.05) return true; dv.divideScalar(L); const h = phys?.rayHit?.(A.x, A.y, A.z, dv.x, dv.y, dv.z, L); return h == null || h > L - 0.15; };
+    const clear = (a, b) => { for (const hh of [0.6, 1.3]) for (const off of [-0.3, 0, 0.3]) { const A = W(a[0], a[2] + hh, a[1]), B = W(b[0], b[2] + hh, b[1]), dv = B.clone().sub(A), L = dv.length(); if (L < 0.05) continue; dv.divideScalar(L); const sx = -dv.z * off, sz = dv.x * off; const h = phys?.rayHit?.(A.x + sx, A.y, A.z + sz, dv.x, dv.y, dv.z, L); if (h != null && h < L - 0.15) return false; } return true; };   // 몸 폭(±0.3) · 무릎 · 가슴 높이로 — 가구 · 기둥을 지나가지 않게
     const go = (u, v, h) => { const a = [cur.u, cur.v, cur.h], b = [u, v, h]; if (pts.length && Math.abs(h - cur.h) < 0.3 && !clear(a, b)) { for (const m of [[cur.u, v], [u, cur.v]]) if (clear(a, [m[0], m[1], h]) && clear([m[0], m[1], h], b)) { pts.push(W(m[0], h, m[1])); break; } } pts.push(W(u, h, v)); cur.u = u; cur.v = v; cur.h = h; };
     // 로비: 입구에서 건물 안쪽(가장 가까운 계단 쪽)으로 2.5 m 들어온 자리부터
     const S0 = (D.e.stairs || []).filter((q) => q.rect && q.level >= g0.level && q.level < k.level).sort((a, b) => a.level - b.level);

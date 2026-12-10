@@ -369,7 +369,7 @@ export function houseObject(house) {
       const kk = kindOf(it.layer, c, "house");
       const v = it.v; for (let i = 0; i < v.length; i += 3) { pos.push(v[i], v[i + 2], -v[i + 1]); col.push(c.r * COLOR_GAIN * 255, c.g * COLOR_GAIN * 255, c.b * COLOR_GAIN * 255); kd.push(kk); }
       for (const f of it.f) idx.push(f + n);
-      if (!g.userData.door) { const sg = sillOf(it); if (sg) g.userData.door = { x: (sg.lo[0] + sg.hi[0]) / 2 }; }
+      if (!g.userData.door) { const sg = sillOf(it); if (sg) g.userData.door = { x: (sg.lo[0] + sg.hi[0]) / 2, y: sg.hi[2], zi: -sg.hi[1], zo: -sg.lo[1], w: sg.hi[0] - sg.lo[0] }; }   // (y = 문턱 윗면 · zi 안쪽 · zo 바깥 — 둥지 역순 걷기가 이 문으로 들어감)
       n += v.length / 3;
     }
     const geo = new THREE.BufferGeometry();

@@ -159,12 +159,12 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
   // 플랫폼의 유리 끝 · 유리 옆 (모양을 바꿔 골라도 맞게 광선으로) — e: 앞(+1) · 뒤(−1) · 0 없음, sd: 밖이 보이는 옆
   let ends = null; const ENDS = { 라움플란: { e: -1, z: 0.4, sd: 1 }, 사각: { e: 0, z: 0, sd: 1 }, 원형: { e: -1, z: 0.4, sd: -1 } };   // 발전형 셋은 미리 잰 값 (광선으로 재면 0.3초 멈칫)
   function houseEnds() {
-    if (ends) return ends; house.updateMatrixWorld(true);
-    const rc = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3(), glass = (x0, y, z0, dx, dz, far) => { o.set(x0, y, z0).applyMatrix4(house.matrixWorld); d.set(dx, 0, dz).transformDirection(house.matrixWorld); rc.set(o, d); rc.far = far; const h = rc.intersectObject(house, true); const solid = h.find((x) => !x.object.material?.transparent); return h.some((x) => x.object.material?.transparent && (!solid || x.distance < solid.distance - 0.3)) && (!solid || solid.distance > 3.2); };
-    let e = 0, best = 0; for (const k of [-1, 1]) { let n = 0; for (const y of [-6.5, -6.1]) for (const z of [-1.4, -0.5, 0.4, 1.3]) if (glass(k * 10, y, z, -k, 0, 12)) n++; if (n > best && n >= 5) { best = n; e = k; } }
+    if (ends && (ends.e || performance.now() - ends.t < 1000)) return ends; house.updateMatrixWorld(true);   // (유리 끝을 못 찾은 결과는 1초만 — 플랫폼 모형이 바뀌는 중에 구한 빈 값이 남아 D → I 가 바깥 대본으로 갔음)
+    const rc = new THREE.Raycaster(), o = new THREE.Vector3(), d = new THREE.Vector3(), glass = (x0, y, z0, dx, dz, far) => { o.set(x0, y, z0).applyMatrix4(house.matrixWorld); d.set(dx, 0, dz).transformDirection(house.matrixWorld); rc.set(o, d); rc.far = far; const h = rc.intersectObject(house, true); const gl = (x) => !!x.object.material?.transparent || /glass|유리/i.test(x.object.name || "") || /glass|유리/i.test(x.object.material?.name || ""), solid = h.find((x) => !gl(x)); return h.some((x) => gl(x) && (!solid || x.distance < solid.distance - 0.3)) && (!solid || solid.distance > 3.2); };   // (빛을 구운 플랫폼 = 유리 재질이 transparent 가 아님 → 이름으로도 — D → I 안에서 창밖이 안 나오던 것, 2026-12-10)
+    let e = 0, best = 0; for (const k of [-1, 1]) { let n = 0; for (const y of [-6.5, -6.1]) for (const z of [-1.4, -0.5, 0.4, 1.3]) if (glass(k * 10, y, z, -k, 0, 12)) n++; if (n > best && n >= 3) { best = n; e = k; } }
     let zz = 0, bz = 9; if (e) for (const z of [0.4, -0.5, 1.3, -1.4]) if (glass(e * 10, -6.3, z, -e, 0, 12) && Math.abs(z) < bz) { bz = Math.abs(z); zz = z; }
     let sd = 1, bs = -1; for (const k of [1, -1]) { let n = 0; for (const x of [2, 3.5, 5]) if (glass(e * x, -6.2, 0, 0, k, 8)) n++; if (n > bs) { bs = n; sd = k; } }
-    return (ends = { e, z: zz, sd });
+    return (ends = { e, z: zz, sd, t: performance.now() });
   }
   const SCRIPT = {
     A(k, { s, h, dt }) {                                                         // 바깥을 한 바퀴 — 레일에 매달린 집
@@ -197,10 +197,13 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
   };
   const LIFT = { F: (u, y) => ({ y: Math.max(0, Math.min(9, (y ?? -5.95) + 5.95)), low: sstep(Math.max(0, Math.min(1, (u - 0.43) / 0.07))) * (1 - sstep(Math.max(0, Math.min(1, (u - 0.6) / 0.04)))), top: sstep(Math.max(0, Math.min(1, (u - 0.79) / 0.05))) }) };
   function flightKeys(L, i, v) {
-    const s = v.side, h = v.up, K = [], { e, z, sd } = houseEnds();
+    const s = v.side, h = v.up, K = [], { e, z, sd } = houseEnds(); L.planE = e;
     const k = (u, p, tg, f = 42) => K.push([u, ...p, ...tg, f]);
     // 구간 대본 (2026-12-09 사용자: 시점 전환이 다 같음 → 구간마다 다르게, 플랫폼을 하나씩 알아가게) — 그 동으로 가는 길마다 하나
     // 둥지에서 거꾸로 걸어 플랫폼 안으로 들어온 뒤 떠날 때 (2026-12-10 사용자): 안에서 창밖 → 유리 끝으로 나와 그 동의 보기로
+    if (L.inside && L.pose) { const P = L.pose.P, T = L.pose.T; k(0, P, T, L.pose.f || 64); k(0.09, [P[0] * 0.7, P[1], P[2] * 0.6], [P[0] * 0.7 + (T[0] - P[0]), T[1], P[2] * 0.6 + (T[2] - P[2])], 64);   // 둥지에서 옆 문으로 들어온 그 자리에서 이어짐
+      if (e) { k(0.2, [e * 1.6, -6.15, z], [e * 9, -6.25, -10 * sd], 64); k(0.33, [e * 3.2, -6.15, z], [-e * 1.5, -6.1, -40 * sd], 64); k(0.44, [e * 5.2, -6.1, z], [e * 40, -6.0, 8 * sd], 62); k(0.53, [e * 7.2, -6.0, z], [e * 60, -4.5, 0], 58); k(0.62, [e * 19, -4.6, 3 * s], [0, -5.6, 0], 50); }
+      k(0.8, [(e || 1) * 26, 6 + h, 18 * s], [0, -4, 0], 44); k(1, [30, 4 + h, -15 * s], [2, -3, 0], 42); return K; }
     if (L.inside && e) { k(0, [e * 1.6, -6.15, z], [e * 9, -6.25, -10 * sd], 64); k(0.13, [e * 3.2, -6.15, z], [-e * 1.5, -6.1, -40 * sd], 64); k(0.26, [e * 5.2, -6.1, z], [e * 40, -6.0, 8 * sd], 62); k(0.36, [e * 7.2, -6.0, z], [e * 60, -4.5, 0], 58);
       k(0.48, [e * 19, -4.6, 3 * s], [0, -5.6, 0], 50); k(0.72, [e * 26, 6 + h, 18 * s], [0, -4, 0], 44); k(1, [30, 4 + h, -15 * s], [2, -3, 0], 42); return K; }
     const sc = SCRIPT[stops[i]?.dong]; if (sc && L.D >= 60 && sc(k, { s, s2: v.side2, h, e, z, sd, dt: v.dt })) return K;
@@ -418,7 +421,9 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
     } else if (st.phase === "travel") {
       const L = legs[st.leg], u = Math.min(1, st.t / L.T);
       st.s = lerp(L.from, L.to, trap(u));
+      if (L.keys && L.planE === 0 && st.t < 0.25 && houseEnds().e) { L.keys = null; L.job = null; }   // (유리 끝을 모를 때 미리 짠 길이면 떠나는 순간 다시 — 플랫폼 안 대본이 빠지던 것)
       placeHouse(st.s); planFlight(L, st.leg); flightAt(L.keys, u, st.s, FL); rig.pos.copy(FL.P); rig.tgt.copy(FL.T); st.view = FL.in ? 2 : "c"; st.fly = FL; { const d = stops[st.leg]?.dong; L.caps ??= L.D >= 60 ? CAPS[d] || [] : []; L.lift = L.scripted !== false && LIFT[d] && houseEnds().e < 0 ? (q) => LIFT[d](q, FL.y) : null; onFly?.(st.leg, u, L); }
+      if (u >= 1 && L.inside) { L.inside = false; L.pose = null; if (L.T0) L.T = L.T0; L.keys = null; L.job = null; L.caps = undefined; }   // (한 번만 — 다음 투어는 원래 대본)
       if (u >= 1) { st.stop = st.leg; go(depotIn && st.stop === stops.length - 1 ? "outro" : "hold"); }
     } else if (st.phase === "hold") {
       placeHouse(st.s);
@@ -472,7 +477,7 @@ if (!depotIn) { placeHouse(st.s); st.introYaw += dt * 0.04; aerialRig(rig); }
     placeHouse(st.s); aerialRig(rig); st.cam.pos.copy(rig.pos); st.cam.tgt.copy(rig.tgt);
     if (i != null) jump(i); else go("intro");
   }
-  return { departInside() { const L = legs[st.stop + 1]; if (!L) { st.paused = false; return; } L.inside = true; L.keys = null; L.job = null; L.caps = [[0.03, 0.34, "플랫폼 안에서", "브릿지를 따라 다음 Station 으로"]]; st.paused = false; next(); st.blend = null; }, setSilent(v) {   /* 안에서 바로 (예전 보기에서 섞어 오지 않게) */ silent = v; if (v) { H0.card(null); H0.title(null); } }, update, next, prev: prevStop, jump, start, state: st, legs, viewOf, houseEnds, resetEnds(name) { ends = ENDS[name] || null; for (const l of legs) if (l !== legs[st.leg] || st.phase !== "travel") { l.keys = null; l.job = null; } }, planFlight, stopNow: () => stops[st.stop], resetView: (sp) => views.delete(sp), toggleManual() { st.manual = !st.manual; return st.manual; }, togglePause() { st.paused = !st.paused; return st.paused; },
+  return { departInside(pose) { const L = legs[st.stop + 1]; if (!L) { st.paused = false; return; } L.T0 ??= L.T; L.inside = true; L.pose = pose || null; if (pose) L.T = Math.max(L.T, 20); L.keys = null; L.job = null; L.caps = [[0.03, 0.34, "플랫폼 안에서", "브릿지를 따라 다음 Station 으로"]]; st.paused = false; next(); st.blend = null; }, setSilent(v) {   /* 안에서 바로 (예전 보기에서 섞어 오지 않게) */ silent = v; if (v) { H0.card(null); H0.title(null); } }, update, next, prev: prevStop, jump, start, state: st, legs, viewOf, houseEnds, resetEnds(name) { ends = ENDS[name] || null; for (const l of legs) if (l !== legs[st.leg] || st.phase !== "travel") { l.keys = null; l.job = null; } }, planFlight, stopNow: () => stops[st.stop], resetView: (sp) => views.delete(sp), toggleManual() { st.manual = !st.manual; return st.manual; }, togglePause() { st.paused = !st.paused; return st.paused; },
     togglePhoto() { const sp = stops[st.stop]; if (st.phase !== "hold" || !usePhoto(sp)) return null; if (!st.photoOn) { st.photoOn = true; PH.load(sp.photo, sp.title); } st.photoPin = !st.photoPin; if (st.photoPin && st.photoOut) { st.photoOut = false; setFov(sp.photo.fov, 1.6); startBlend(1.6); } if (!st.photoPin && st.t > PHOTO_T) PH.set(0, 0, "now"); return st.photoPin; },
     hidePhoto() { PH.hide(); st.photoOn = false; st.photoPin = false; },
     // 투어(그 동 설명)일 때만 켬 — main.js setMode

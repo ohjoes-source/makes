@@ -51,10 +51,14 @@ export function createExperience({ man = null, stops, walks, house, plat, tour, 
     dongIn.pin?.(d); if (dongIn.dongs.includes(d)) await Promise.race([dongIn.enter(d).catch(() => null), wait(6000)]);   /* (못 들어가도 6초 뒤 그대로 걸음) */
     const pts = (dongIn.climbRoute?.(d) || []).map((p) => p.clone());
     if (!pts.length) pts.push(w[w.length - 1].clone());
-    // 도킹 길을 거꾸로 — 마지막 문 밖 자리에서 가장 가까운 길 점부터
-    { const a = pts[pts.length - 1]; let j0 = w.length - 1, best = 1e9; for (let i = w.length - 1; i >= 0; i--) { const dd = Math.hypot(w[i].x - a.x, w[i].z - a.z) + Math.abs(w[i].y - a.y) * 2; if (dd < best) { best = dd; j0 = i; } }
-      for (let i = j0; i >= 0; i--) if (w[i].distanceTo(pts[pts.length - 1]) > 1.6) pts.push(w[i].clone()); }
-    const land = L(-2.25, 1.5, 0), dirs = [1, -1].map((s) => L(-2.4, 1.5, s * 2.6)); pts.push(dirs[0].distanceTo(pts[pts.length - 1]) < dirs[1].distanceTo(pts[pts.length - 1]) ? dirs[0] : dirs[1], land);
+    // (2026-12-10 사용자: 플랫폼 옆 문으로 들어가게) 3층 문 밖 캐노피 → 플랫폼 오른쪽 문(문턱 = 캐노피 높이) → 문턱 → 집 안. 문이 없는 플랫폼이면 예전처럼 도킹 길 · 승강기
+    const dr = house.userData.door; R.door = !!dr;
+    if (dr) { const out = L(dr.x, dr.y, dr.zo + 2.4), a = pts[pts.length - 1], n = Math.max(1, Math.round(a.distanceTo(out) / 1.5));
+      for (let i = 1; i < n; i++) { const p = a.clone().lerp(out, i / n), f = player.floorBelow?.(p.x, Math.max(a.y, out.y) + 2.5, p.z, 6); if (f != null && Number.isFinite(f)) p.y = f; pts.push(p); }
+      pts.push(out, L(dr.x, dr.y, dr.zo + 1.1)); R.inPt = L(dr.x - 0.4, dr.y - 0.35, dr.zi - 2.0); }   // 문 앞에서 멈춤 → 문을 지나는 순간은 어둡게 넘김 (닫힌 문짝을 뚫고 지나가지 않게)
+    else { const a = pts[pts.length - 1]; let j0 = w.length - 1, best = 1e9; for (let i = w.length - 1; i >= 0; i--) { const dd = Math.hypot(w[i].x - a.x, w[i].z - a.z) + Math.abs(w[i].y - a.y) * 2; if (dd < best) { best = dd; j0 = i; } }
+      for (let i = j0; i >= 0; i--) if (w[i].distanceTo(pts[pts.length - 1]) > 1.6) pts.push(w[i].clone());
+      const land = L(-2.25, 1.5, 0), dirs = [1, -1].map((s) => L(-2.4, 1.5, s * 2.6)); pts.push(dirs[0].distanceTo(pts[pts.length - 1]) < dirs[1].distanceTo(pts[pts.length - 1]) ? dirs[0] : dirs[1], land); }
     const c = new THREE.CatmullRomCurve3(pts, false, "centripetal"); c.arcLengthDivisions = 1200; const len = c.getLength(); R.path = { c, len, T: Math.min(34, Math.max(10, len / 2.4)) };
     R.t = 0; fade.style.opacity = "0"; say(`${d === "B" ? "둥지" : d + "동"} 1층 로비에서 — 계단을 올라 캐노피로`); return true;
   }
@@ -66,14 +70,20 @@ export function createExperience({ man = null, stops, walks, house, plat, tour, 
       R.side += (push - R.side) * Math.min(1, dt * 6); P.addScaledVector(side, R.side); P.y += R.eye + Math.sin(t * 9) * 0.02;
       P0.c.getPointAt(Math.min(1, u + 4.5 / P0.len), cl); if (u > 1 - 4.5 / P0.len) { P0.c.getTangentAt(1, T).multiplyScalar(4.5 - (1 - u) * P0.len); cl.add(T); } cl.y += 1.45 - (1.62 - R.eye) * 0.85; T.copy(cl);
       if (Math.floor(t / 0.34) !== Math.floor(t1 / 0.34)) sound?.play?.("step_rock", 0.35);
-      if (k > 0.55 && k < 0.6) say("캐노피로 나가 도킹 브릿지를 건너 플랫폼으로"); if (k > 0.88) say("");
-      if (k >= 1) { R.ph = "down"; R.t = 0; plat.setLift({ y: 9, low: 0, top: 1 }); } }
+      if (k > 0.55 && k < 0.6) say(R.door ? "캐노피로 나가 플랫폼 문으로" : "캐노피로 나가 도킹 브릿지를 건너 플랫폼으로"); if (k > 0.88) say("");
+      if (k >= 1) { if (R.door) { R.ph = "door"; R.t = 0; R.p0 = P.clone(); R.t0 = T.clone(); fade.style.opacity = "1"; sound?.play?.("step_wood", 0.5); } else { R.ph = "down"; R.t = 0; plat.setLift({ y: 9, low: 0, top: 1 }); } } }
+    else if (R.ph === "door") { P.copy(R.p0); T.copy(R.t0); if (t > 0.36) { const ee = tour.houseEnds?.()?.e || 1; R.p0 = R.inPt.clone(); R.p0.y += R.eye ?? 1.6; R.t0 = L(ee * 6.5, R.p0.clone().applyMatrix4(_inv.copy(house.matrixWorld).invert()).y - 0.1, -0.6); R.ph = "inside"; R.t = 0; fade.style.opacity = "0"; } }
+    else if (R.ph === "inside") {   // 집 안: 잠깐 둘러보다 (창 쪽으로 고개) → 플랫폼이 천천히 떠남 — 카메라는 그 자리에서 이어짐 (tour.departInside(pose))
+      P.copy(R.p0); T.copy(R.t0);
+      if (t > 0.3 && t < 0.4) say("플랫폼 안 — 이제 천천히 출발합니다"); if (t >= 2.2) { R.ph = "go"; camera.position.copy(P); camera.lookAt(T); departPose(); } }
     else if (R.ph === "down") { const tf = Math.max(0, 5.6 - t), rise = sm(2.5, 4.5, tf); if (tf < 4.45 && 5.6 - t1 >= 4.45) sound?.ding?.();   // 체험하기의 승강기 구간을 거꾸로 (발판 → 승강기 → 내려감 → 집 안으로)
       plat.setLift({ y: rise * 9, low: sm(0.2, 1.0, tf) * (1 - sm(2.05, 2.6, tf)), top: sm(4.4, 5.0, tf) });
       const inn = sm(0.15, 2.1, tf), out = sm(4.7, 5.6, tf), x = -4.6 + 3.8 * inn - 1.4 * out, y = -5.9 + 9 * rise; P.copy(L(x, y, 0)); const an = Math.PI * sm(2.1, 3.5, tf); T.copy(L(x + Math.cos(an) * 4, y - 0.05, Math.sin(an) * 4));
       if (t > 1.2 && t < 1.3) say("승강기로 플랫폼 안으로"); if (tf <= 0) { R.ph = "go"; R.t = 0; say(""); depart(); } }
     if (R.ph !== "go") { camera.position.copy(P); camera.lookAt(T); }
   }
+  const _inv = new THREE.Matrix4();
+  function departPose() { say(""); const inv = _inv.copy(house.matrixWorld).invert(), p = P.clone().applyMatrix4(inv), tg = T.clone().applyMatrix4(inv); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); setMode("tour"); tour.departInside?.({ P: p.toArray(), T: tg.toArray(), f: camera.fov }); }
   async function depart() { fade.style.opacity = "1"; await wait(340); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); plat.setLift({ y: 0, low: 0, top: 0 }); setMode("tour"); tour.departInside?.(); await wait(120); fade.style.opacity = "0"; }
   function update(dt) {
     const a = avail(); btn.classList.toggle("on", !!a); if (getMode() !== "walk" && getMode() !== "exp" && back.classList.contains("on")) { back.classList.remove("on"); tour.state.paused = false; }
