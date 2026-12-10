@@ -255,3 +255,8 @@ body.m-stick #card, body.m-stick #card.more { bottom: auto !important; top: calc
 .mupd { position: fixed; left: 50%; top: max(12px, env(safe-area-inset-top)); transform: translateX(-50%); z-index: 90;
   border: 0; border-radius: 999px; padding: 10px 18px; background: #ef6060; color: #fff; font: inherit; font-size: 14px;
   box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+
+/* 동 안 키맵 (2026-12-10 사용자: 체험하기에서 키맵이 없음) */
+body.m-km #mini { display: block !important; position: fixed; z-index: 20; left: var(--sl); top: calc(var(--st) + 86px);   /* 메뉴 단추 · 실 이름 카드 밑, 조이스틱 위 */
+  width: min(118px, 30vh); height: min(118px, 30vh); border-radius: 12px; border: 1px solid rgba(244, 241, 234, .25); overflow: hidden; pointer-events: none; opacity: .94;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .3); }

@@ -742,7 +742,7 @@ async function boot() {
     if (m === "ride" && ride.unit?.main && plat.ready()) { plat.start(); } else if (m !== "ride") { plat.stop(); if (m !== "exp" && !plat.walk.anim) plat.setLift({ y: 0, low: 0, top: 0 }); }
     if (m === "tour") { ride.unit = null; if (prev === "walk" || prev === "ride" || (prev === "menu" && t > 1)) tour.jump(0); if (document.pointerLockElement) document.exitPointerLock(); }
     if (m === "menu") { ride.unit = null; if (document.pointerLockElement) document.exitPointerLock(); }
-    const msg = { walk: "걸어서 둘러보기 — 화면을 누르면 마우스로 둘러봅니다", ride: `플랫폼 투어 — ${RIDE_VIEWS[ride.view]}`, tour: "발표 투어" }[m];
+    const msg = { walk: "걸어서 둘러보기 — 화면을 누르면 마우스로 둘러봅니다", ride: `플랫폼 투어 — ${RIDE_VIEWS[ride.view]}`, tour: window.__MOBILE ? "" : "발표 투어" }[m];
     if (msg) hud.toast(msg, 2200);
   }
   function spawnWalk() {

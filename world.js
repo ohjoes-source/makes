@@ -344,7 +344,7 @@ function sillOf(it) {
   return null;
 }
 export function houseObject(house) {
-  const g = new THREE.Group(); g.name = "주거동";
+  const g = new THREE.Group(); g.name = "주거동"; if (window.__MOBILE && house.door) g.userData.door = house.door;
   const byClass = {};
   for (const it of house.mesh || []) {
     const c = it.color || [250, 250, 250];

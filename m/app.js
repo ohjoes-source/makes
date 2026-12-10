@@ -98,7 +98,7 @@ async function usePlatform(no) {
   try {
     const dat = JSON.parse(new TextDecoder().decode(await window.__decoded(pl.file)));
     window.__manifestHook = (man) => {
-      man.house = { ...(man.house || {}), mesh: dat.mesh, confirmed: dat.confirmed };
+      man.house = { ...(man.house || {}), mesh: dat.mesh, confirmed: dat.confirmed, door: dat.door || null };
       const all = man._plat_all || man.platforms || {};
       if (pl.baked && all[pl.baked]) { man.platforms = { [pl.baked]: all[pl.baked] }; window.__KEEP_HOUSE = false; }   // 빛을 구운 실내가 있는 세 타입
       else window.__KEEP_HOUSE = true;                                                                          // 나머지: 고른 겉모양 그대로 (승강기 칸 · 문만)
@@ -285,6 +285,7 @@ function ui() {
   const P = window.__p; if (!P) return;
   const m = P.mode?.(), ts = P.tour?.state || {}, fly = m === "walk" && !!P.player?.state?.fly;
   const expB = $("#exp-btn"), backB = $("#exp-back");
+  document.body.classList.toggle("m-km", m === "walk" && !!P.dongIn?.isInside?.());   // 동 안 = 키맵 (그 층 평면 + 내 자리 — main.js 미니맵이 그림)
   const B = [];
   if (m === "tour") {
     const sp = P.stops?.[ts.stop], expOn = !!expB?.classList.contains("on");

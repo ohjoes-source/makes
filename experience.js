@@ -21,11 +21,12 @@ export function createExperience({ man = null, stops, walks, house, plat, tour, 
       let i0 = 0; { let best = a.distanceTo(w[0]); for (let i = 1; i < Math.min(w.length - 4, 40); i++) { const dd = Math.hypot(w[i].x - a.x, w[i].z - a.z) + Math.abs(w[i].y - a.y) * 2; if (dd < best) { best = dd; i0 = i; } } }
       for (const p of w.slice(i0)) if (p.distanceTo(pts[pts.length - 1]) > 1.6) pts.push(p.clone()); if (pts[pts.length - 1].distanceTo(w[w.length - 1]) > 0.4) pts.push(w[w.length - 1].clone());
       for (let it = 0; it < 2; it++) for (let i = 2; i < pts.length - 1; i++) { pts[i].x = pts[i].x * 0.5 + (pts[i - 1].x + pts[i + 1].x) * 0.25; pts[i].z = pts[i].z * 0.5 + (pts[i - 1].z + pts[i + 1].z) * 0.25; pts[i].y = pts[i].y * 0.5 + (pts[i - 1].y + pts[i + 1].y) * 0.25; }
-      const c = new THREE.CatmullRomCurve3(pts, false, "centripetal"); c.arcLengthDivisions = 600; const len = c.getLength(); S.path = { c, len, T: Math.min(8.5, Math.max(4, len / 11)) }; }
+      const c = new THREE.CatmullRomCurve3(pts, false, "centripetal"); c.arcLengthDivisions = 600; const len = c.getLength(); S.path = { c, len, T: Math.min(8.5, Math.max(4, len / 11)) }; } S.door = !!(window.__MOBILE && S.d === "B" && house.userData.door); if (S.door) S.path = null;
     dongIn.pin?.(S.d); (dongIn.dongs.includes(S.d) ? dongIn.enter(S.d) : Promise.resolve(1)).catch(() => null).then(() => { S.ready = true; });
-    S.t = 0; sound?.ding?.(); fade.style.opacity = "0"; say("플랫폼 승강기로 브릿지에 올라갑니다");
+    S.t = S.door ? 5.6 : 0; if (!S.door) sound?.ding?.(); fade.style.opacity = "0"; say(S.door ? "플랫폼 출입구로 나가 캐노피로" : "플랫폼 승강기로 브릿지에 올라갑니다");
   }
-  function finish() {
+function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(S.d) || []).map((p) => p.clone()); if (!dr || cr.length < 3) return null; const pts = [L(dr.x, dr.y, dr.zo + 0.3), L(dr.x, dr.y, dr.zo + 1.4), L(dr.x, dr.y, dr.zo + 2.6)], o = pts[2], a = cr[cr.length - 1], n = Math.max(1, Math.round(a.distanceTo(o) / 1.5)); for (let i = 1; i < n; i++) { const q = o.clone().lerp(a, i / n), f = player.floorBelow?.(q.x, Math.max(a.y, o.y) + 2.5, q.z, 6); if (f != null && Number.isFinite(f)) q.y = f; pts.push(q); } pts.push(a, cr[cr.length - 2], cr[cr.length - 3]); const c = new THREE.CatmullRomCurve3(pts, false, "centripetal"); c.arcLengthDivisions = 800; const len = c.getLength(); return { c, len, T: Math.min(16, Math.max(5, len / 1.8)) }; }
+    function finish() {
     if (S.done) return; S.done = true; say(""); const d = S.d, last = S.path?.c.getPointAt(1), dir = S.path?.c.getTangentAt(1);
     const end = () => { S.on = false; plat.setLift({ y: 0, low: 0, top: 0 }); setMode("walk"); if (last) { let yaw = Math.atan2(-dir.x, -dir.z); const c = man?.dongs?.[d]?.center; if (c) { const dx = c[0] - last.x, dz = -c[1] - last.z; if (Math.hypot(dx, dz) > 2) { const a = Math.atan2(-dx, -dz), df = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); yaw += THREE.MathUtils.clamp(df, -1.2, 1.2); } }   /* 도착하면 벽 말고 건물 안쪽을 보게 */
         player.placeAt(last.x, last.z, last.y + 1.1, yaw);
@@ -93,9 +94,10 @@ export function createExperience({ man = null, stops, walks, house, plat, tour, 
     const a = avail(); btn.classList.toggle("on", !!a); if (getMode() !== "walk" && getMode() !== "exp" && back.classList.contains("on")) { back.classList.remove("on"); tour.state.paused = false; }
     if (R.on) { revStep(dt); return; }
     if (!S.on || S.t < 0) return; const t1 = S.t; S.t += dt; if (t1 < 4.45 && S.t >= 4.45) sound?.ding?.(); if (S.path && S.t > 5.7 && S.t < 5.6 + S.path.T && Math.floor(S.t / 0.3) !== Math.floor(t1 / 0.3)) sound?.play?.("step_rock", 0.4); const t = S.t, rise = sm(2.5, 4.5, t); house.updateMatrixWorld();
+    if (S.door) { plat.setLift({ y: 0, low: 0, top: 0 }); if (!S.path && S.ready) { S.path = doorPath(); S.t = 5.6 + 1e-3; } if (!S.path) { const dr = house.userData.door; P.copy(L(dr.x, dr.y + 1.6, dr.zo + 0.3)); T.copy(L(dr.x, dr.y + 1.4, dr.zo + 7)); } } else
     plat.setLift({ y: rise * 9, low: sm(0.2, 1.0, t) * (1 - sm(2.05, 2.6, t)), top: sm(4.4, 5.0, t) });
     const TL = 5.6;                                                            // 승강기 구간 끝 (발판 위)
-    if (t < TL + 0.01) { const inn = sm(0.15, 2.1, t), out = sm(4.7, TL, t), x = -4.6 + (4.6 - 0.8) * inn + (-2.2 + 0.8) * out, y = -5.9 + 9 * rise; P.copy(L(x, y, 0)); const turn = sm(2.1, 3.5, t), an = Math.PI * turn; T.copy(L(x + Math.cos(an) * 4, y - 0.05, Math.sin(an) * 4)); if (t > 5.0) say(""); }
+    if (t < TL + 0.01 && !S.door) { const inn = sm(0.15, 2.1, t), out = sm(4.7, TL, t), x = -4.6 + (4.6 - 0.8) * inn + (-2.2 + 0.8) * out, y = -5.9 + 9 * rise; P.copy(L(x, y, 0)); const turn = sm(2.1, 3.5, t), an = Math.PI * turn; T.copy(L(x + Math.cos(an) * 4, y - 0.05, Math.sin(an) * 4)); if (t > 5.0) say(""); }
     if (S.path && t >= TL) { const k = Math.min(1, (t - TL) / S.path.T), e = k < 0.12 ? k * k / 0.24 : k > 0.86 ? 1 - ((1 - k) ** 2) / 0.28 : k - 0.06, kk = Math.min(1, Math.max(0, k < 0.12 ? e : k > 0.86 ? 1 - ((1 - k) ** 2) / 0.28 * (0.07 / 0.07) : e)); const u = Math.min(1, Math.max(0, sm(0, 1, k) * 0.35 + k * 0.65)); void kk;
       S.path.c.getPointAt(u, q); P.copy(q);
       // (2026-12-09 사용자: 낮은 도킹 브릿지는 숙여서 들어가듯 · 도킹 브릿지에 닿지 않게) — 머리 위 틈만큼 눈높이를 낮추고(최소 0.95m), 옆벽에서 0.45m 띄움
@@ -104,9 +106,9 @@ export function createExperience({ man = null, stops, walks, house, plat, tour, 
         S.path.c.getTangentAt(u, side); side.set(-side.z, 0, side.x).normalize(); let push = 0;
         for (const sg of [1, -1]) { const h = phys?.rayHit?.(q.x, q.y + S.eye, q.z, side.x * sg, 0, side.z * sg, 0.6); if (h != null && h < 0.45) push -= sg * (0.45 - h); }
         S.side = (S.side || 0) + (push - (S.side || 0)) * Math.min(1, dt * 6); P.addScaledVector(side, S.side); }
-      P.y += S.eye + Math.sin(t * 9) * 0.02 * (S.eye / 1.62); S.path.c.getPointAt(Math.min(1, u + 6 / S.path.len), cl); if (u > 1 - 6 / S.path.len) { S.path.c.getTangentAt(1, T).multiplyScalar(6 - (1 - u) * S.path.len); cl.add(T); } cl.y += 1.45 - (1.62 - (S.eye ?? 1.62)) * 0.85; const tb = sm(TL - 0.4, TL + 0.8, t); T.copy(cl); if (tb < 1) { const b0 = L(-7, 3.0, 0); T.lerpVectors(b0, cl, tb); }
-      if (k > 0.12 && k < 0.8) say(`도킹 브릿지를 건너 ${S.d}동으로`); else say(""); if (k >= 1 && S.ready) finish(); }
-    else if (!S.path && t > TL + 0.2 && S.ready) finish();
+      P.y += S.eye + Math.sin(t * 9) * 0.02 * (S.eye / 1.62); S.path.c.getPointAt(Math.min(1, u + 6 / S.path.len), cl); if (u > 1 - 6 / S.path.len) { S.path.c.getTangentAt(1, T).multiplyScalar(6 - (1 - u) * S.path.len); cl.add(T); } cl.y += 1.45 - (1.62 - (S.eye ?? 1.62)) * 0.85; const tb = sm(TL - 0.4, TL + 0.8, t); T.copy(cl); if (tb < 1 && !S.door) { const b0 = L(-7, 3.0, 0); T.lerpVectors(b0, cl, tb); }
+      if (k > 0.12 && k < 0.8) say(S.door ? "캐노피를 건너 둥지 3층으로" : `도킹 브릿지를 건너 ${S.d}동으로`); else say(""); if (k >= 1 && S.ready) finish(); }
+    else if (!S.path && t > TL + 0.2 && S.ready && !S.door) finish(); else if (S.door && !S.path && t > 14) finish();
     if (!S.done) { camera.position.copy(P); camera.lookAt(T); if (t > 30) finish(); }
   }
   addEventListener("keydown", (e) => { if (e.code === "KeyE" && getMode() === "tour" && avail()) { e.stopImmediatePropagation(); start(); } if (getMode() === "exp" && R.on && (e.code === "Escape" || e.code === "Space" || e.code === "ArrowRight")) { e.preventDefault(); e.stopImmediatePropagation(); if (R.ph === "walk" && R.t > 0.5) R.t = Math.max(R.t, R.path.T); else if (R.ph === "down") R.t = 5.6; return; }
