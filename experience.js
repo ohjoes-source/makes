@@ -2,7 +2,7 @@
 //   길 = man.dock_walks (발표/도킹길.json: 브릿지 걷는 길 → 도킹 브릿지 → 동 문 안). 도킹이 없는 동은 승강기로 올라온 뒤 화면을 어둡게 하고 그 동 입구 앞으로.
 import * as THREE from "three";
 const sm = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
-export function createExperience({ man = null, stops, walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode, setMode, camera }) {
+export function createExperience({ man = null, stops, walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode, setMode, camera, life = () => null }) {
   const fade = Object.assign(document.createElement("div"), { id: "exFade" }), btn = Object.assign(document.createElement("button"), { id: "exp-btn", className: "hud", textContent: "체험하기" }), back = Object.assign(document.createElement("button"), { id: "exp-back", className: "hud", textContent: "투어로 돌아가기" }), cap = Object.assign(document.createElement("div"), { id: "exCap", className: "hud" });
   const css = document.createElement("style"); css.textContent = `#exFade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:38;transition:opacity .28s}
 #exp-btn,#exp-back{position:fixed;z-index:34;padding:11px 22px;border:0;border-radius:999px;background:#d8443c;color:#fff;font:600 15px/1 "Pretendard","Noto Sans KR",system-ui,sans-serif;letter-spacing:-.01em;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .4s,transform .2s;box-shadow:0 6px 24px rgba(0,0,0,.28)}
@@ -81,9 +81,13 @@ export function createExperience({ man = null, stops, walks, house, plat, tour, 
       const inn = sm(0.15, 2.1, tf), out = sm(4.7, 5.6, tf), x = -4.6 + 3.8 * inn - 1.4 * out, y = -5.9 + 9 * rise; P.copy(L(x, y, 0)); const an = Math.PI * sm(2.1, 3.5, tf); T.copy(L(x + Math.cos(an) * 4, y - 0.05, Math.sin(an) * 4));
       if (t > 1.2 && t < 1.3) say("승강기로 플랫폼 안으로"); if (tf <= 0) { R.ph = "go"; R.t = 0; say(""); depart(); } }
     if (R.ph !== "go") { camera.position.copy(P); camera.lookAt(T); }
+    // 걷는 길 앞 사람은 비켜 섬 (카메라가 사람을 뚫고 지나가지 않게 — 2026-12-10 사용자): 1.4m 안이면 숨기고 3m 밖에서 다시
+    { const Lf = life?.(); for (const q of Lf?.people || []) { if (q.pin === true || !q.root) continue; const d = Math.hypot(q.root.position.x - P.x, q.root.position.z - P.z), dy = Math.abs(q.root.position.y + 1.0 - P.y);
+        if (d < 1.4 && dy < 2) { if (q.pin !== "hide") { q.revHid = true; q.pin = "hide"; } } else if (q.revHid && d > 3) { q.revHid = false; q.pin = null; } } }
   }
   const _inv = new THREE.Matrix4();
-  function departPose() { say(""); const inv = _inv.copy(house.matrixWorld).invert(), p = P.clone().applyMatrix4(inv), tg = T.clone().applyMatrix4(inv); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); setMode("tour"); tour.departInside?.({ P: p.toArray(), T: tg.toArray(), f: camera.fov }); }
+  function unhidePeople() { for (const q of life?.()?.people || []) if (q.revHid) { q.revHid = false; q.pin = null; } }
+  function departPose() { say(""); unhidePeople(); const inv = _inv.copy(house.matrixWorld).invert(), p = P.clone().applyMatrix4(inv), tg = T.clone().applyMatrix4(inv); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); setMode("tour"); tour.departInside?.({ P: p.toArray(), T: tg.toArray(), f: camera.fov }); }
   async function depart() { fade.style.opacity = "1"; await wait(340); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); plat.setLift({ y: 0, low: 0, top: 0 }); setMode("tour"); tour.departInside?.(); await wait(120); fade.style.opacity = "0"; }
   function update(dt) {
     const a = avail(); btn.classList.toggle("on", !!a); if (getMode() !== "walk" && getMode() !== "exp" && back.classList.contains("on")) { back.classList.remove("on"); tour.state.paused = false; }

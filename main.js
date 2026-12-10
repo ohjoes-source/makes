@@ -930,7 +930,7 @@ async function boot() {
     return best?.u || null;
   };
 
-  const expr = createExperience({ man, stops, walks: man.dock_walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode: () => mode, setMode: (m) => setMode(m), camera });   // 체험하기 (도킹 브릿지로 동 안까지)
+  const expr = createExperience({ man, stops, walks: man.dock_walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode: () => mode, setMode: (m) => setMode(m), camera, life: () => life });   // 체험하기 (도킹 브릿지로 동 안까지)
   window.__exp = expr; window.__plat = plat;
   // 이동 중 '플랫폼 알아가기' 글 · 승강기 문 (tour.js 의 구간 대본)
   const flyCap = Object.assign(document.createElement("div"), { id: "flyCap", className: "hud" }); document.body.append(flyCap); let flyKey = "";
