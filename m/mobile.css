@@ -241,3 +241,12 @@ body.m-stick #card, body.m-stick #card.more { bottom: auto !important; top: calc
 #ma2hs .card { max-width: 440px; background: var(--m-paper); color: var(--m-ink); border-radius: 12px; padding: 18px 20px; }
 #ma2hs b { font-family: var(--m-disp); font-size: 19px; } #ma2hs p { font-size: 14px; line-height: 1.6; margin: 8px 0; } #ma2hs ol { margin: 0 0 12px; padding-left: 1.3em; font-size: 14px; line-height: 1.8; }
 #ma2hs button { font: 600 14.5px var(--m-ui); min-height: 44px; padding: 8px 20px; border-radius: 22px; border: 0; background: var(--m-rail); color: #fff; }
+
+/* 홈 화면에 추가 (QR 로 들어오면 바로 — 2026-12-10) */
+#ma2hs .card { display: flex; gap: 14px; align-items: flex-start; max-width: 520px; max-height: calc(100vh - 24px); overflow: auto; }
+#ma2hs .ic { width: 52px; height: 52px; border-radius: 12px; flex: none; }
+#ma2hs .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+#ma2hs .row button { background: transparent; color: var(--m-ink); border: 1px solid rgba(14, 26, 34, .25); }
+#ma2hs .row button.go { background: var(--m-rail); color: #fff; border-color: var(--m-rail); }
+#ma2hs svg { color: #1a73e8; }
+.a2hs-hint { color: var(--m-paper) !important; opacity: .8; }

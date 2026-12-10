@@ -8,6 +8,8 @@ const PLATS = window.__PLATS || [];
 const VIEWER = window.__VIEWER || "";
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ssget = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
+const ssset = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* */ } };
 const sget = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const sset = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* */ } };
 
@@ -71,6 +73,7 @@ async function start(m, p) {
   boot(m);
 }
 function boot(m) {
+  try { window.__prefetchStop?.(); } catch { /* */ }                       // 세계를 짓기 시작하면 미리 받기 멈춤 (같은 파일을 두 번 받지 않게 — 받아 둔 것은 저장소에서)
   { const h1 = document.querySelector("#load h1"); if (h1) h1.textContent = m === "ride" ? "Synapse" : "Space"; }
   const q = new URLSearchParams(window.__MQ_BASE || "");
   quality = q.get("q") || "low";
@@ -254,7 +257,7 @@ function openSheet() {
     ${m === "walk" ? `<div class="grp"><span>화각 (눈 시야)</span><input type="range" data-k="fov" min="50" max="100" step="1" value="${window.__mfov}" aria-label="화각"><p class="sub">넓게 할수록 한 번에 많이 보이고, 좁게 하면 멀미가 덜해요.</p></div>` : ""}
     <div class="grp"><span>둘러보기 감도</span><input type="range" data-k="look" min="0.5" max="2" step="0.1" value="${window.__lookK || 1}" aria-label="둘러보기 감도"></div>
     <button class="it" data-a="bw" aria-pressed="${bw}">흑백 화면<i class="sw"></i></button>
-    <button class="it" data-a="fs">${canFull() ? (document.fullscreenElement ? "전체 화면 끄기" : "전체 화면으로") : "주소창 없이 보기"}<small>${canFull() ? "주소창 · 탭을 가려요" : "공유 → 홈 화면에 추가 → 홈 화면의 Makes 로 열기"}</small></button>`;
+    <button class="it" data-a="fs">${canFull() ? (document.fullscreenElement ? "전체 화면 끄기" : "전체 화면으로") : "홈 화면에 추가"}<small>${canFull() ? "주소창 · 탭을 가려요" : "주소창 없이 앱처럼 열려요"}</small></button>`;
   sheet.classList.add("on");
 }
 const closeSheet = () => sheet.classList.remove("on");
@@ -343,23 +346,59 @@ function toggleFull() {
   } else showA2HS(true);
 }
 function showA2HS(force) {
-  if (standalone() || (!force && sget("m-a2hs"))) return;
+  if (standalone()) return;
+  if (!force && (window.__a2hsShown || ssget("m-a2hs-later"))) return;
+  window.__a2hsShown = true;
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const android = /Android/.test(ua), kakao = /KAKAOTALK/i.test(ua), inapp = kakao || /NAVER\(inapp|Instagram|FBAN|FBAV|Line\/|everytimeApp|DaumApps|wv\)/i.test(ua);
+  const samsung = /SamsungBrowser/i.test(ua), crios = /CriOS/i.test(ua);
+  const SHARE = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" style="vertical-align:-3px"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5M5 11v9h14v-9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  let body = "", act = "";
+  if (inapp) {
+    body = `<p>지금은 ${kakao ? "카카오톡" : "앱"} 안의 브라우저라서 홈 화면에 추가할 수 없어요. ${ios ? "사파리" : "크롬 · 삼성 인터넷"}으로 열어 주세요.</p>
+      ${ios ? `<ol><li>아래(또는 위) 막대의 <b>⋯</b> 또는 ${SHARE}</li><li><b>Safari로 열기</b> (다른 브라우저로 열기)</li></ol>` : ""}`;
+    if (kakao) act = `<button data-a="ext" class="go">${ios ? "Safari" : "크롬"}로 열기</button>`;
+    else if (android) act = `<button data-a="chrome" class="go">크롬으로 열기</button>`;
+  } else if (window.__bip) {
+    body = `<p>홈 화면에 추가하면 주소창 없이 앱처럼 가로 전체 화면으로 열려요.</p>`;
+    act = `<button data-a="install" class="go">홈 화면에 추가</button>`;
+  } else if (ios) {
+    body = `<p>홈 화면에 추가하면 주소창 없이 앱처럼 전체 화면으로 열려요.</p>
+      <ol><li>${crios ? "오른쪽 위" : "아래(또는 위) 막대"}의 <b>공유</b> ${SHARE}</li><li><b>홈 화면에 추가</b></li><li>홈 화면의 <b>Makes</b> 아이콘으로 열기</li></ol>`;
+  } else if (android) {
+    body = `<p>홈 화면에 추가하면 주소창 없이 앱처럼 가로 전체 화면으로 열려요.</p>
+      <ol>${samsung ? `<li>아래 막대의 <b>≡</b> (메뉴)</li><li><b>현재 페이지 추가</b> → <b>홈 화면</b></li>` : `<li>오른쪽 위 <b>⋮</b> (메뉴)</li><li><b>홈 화면에 추가</b> (또는 <b>앱 설치</b>)</li>`}<li>홈 화면의 <b>Makes</b> 아이콘으로 열기</li></ol>`;
+  } else {
+    body = `<p>휴대폰으로 열면 홈 화면에 추가해 앱처럼 쓸 수 있어요.</p>`;
+  }
   let el = $("#ma2hs");
   if (!el) {
-    el = document.createElement("div"); el.id = "ma2hs"; el.setAttribute("role", "dialog");
-    el.innerHTML = `<div class="card"><b>주소창 없이 꽉 차게 보기</b><p>아이폰 사파리는 웹페이지가 전체 화면을 쓸 수 없어요. 아래처럼 홈 화면에 추가하면 앱처럼 주소창 없이 열려요.</p>
-      <ol><li>아래(또는 위) 막대의 <b>공유</b> 단추</li><li><b>홈 화면에 추가</b></li><li>홈 화면의 <b>Makes</b> 아이콘으로 열기</li></ol>
-      <button data-a="ok">알겠어요</button></div>`;
-    el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-a=ok]")) { el.classList.remove("on"); sset("m-a2hs", 1); } });
+    el = document.createElement("div"); el.id = "ma2hs"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "홈 화면에 추가");
+    el.addEventListener("click", async (e) => {
+      const a = e.target.closest("[data-a]")?.dataset.a;
+      if (e.target === el || a === "later") { el.classList.remove("on"); ssset("m-a2hs-later", 1); return; }
+      if (a === "install" && window.__bip) {
+        const bp = window.__bip; window.__bip = null;
+        try { await bp.prompt(); const r = await bp.userChoice; if (r?.outcome === "accepted") el.classList.remove("on"); } catch { /* */ }
+      } else if (a === "ext") location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
+      else if (a === "chrome") location.href = "intent://" + location.host + location.pathname + location.search + location.hash + "#Intent;scheme=https;package=com.android.chrome;end";
+    });
     document.body.append(el);
   }
+  el.innerHTML = `<div class="card"><img class="ic" src="m/icon-192.png" alt=""><div><b>Makes 를 홈 화면에</b>${body}
+    <div class="row">${act}<button data-a="later">나중에</button></div></div></div>`;
   el.classList.add("on");
 }
+// 크롬 · 삼성 인터넷의 설치 신호가 늦게 오면 안내를 '홈 화면에 추가' 단추로 바꿈
+window.addEventListener("__bip", () => { if ($("#ma2hs")?.classList.contains("on")) showA2HS(true); });
+window.addEventListener("appinstalled", () => $("#ma2hs")?.classList.remove("on"));
 document.addEventListener("click", (e) => { if (e.target.closest("#msheet [data-a=fs]")) { toggleFull(); setTimeout(() => sheet.classList.remove("on"), 50); } }, true);
-if (/iPhone|iPod/.test(navigator.userAgent) && !standalone()) {
-  const hint = document.createElement("button"); hint.className = "a2hs-hint"; hint.textContent = "주소창 없이 꽉 차게 보려면";
+if (!standalone()) {
+  const hint = document.createElement("button"); hint.className = "a2hs-hint"; hint.textContent = "홈 화면에 추가 (주소창 없이)";
   hint.addEventListener("click", () => showA2HS(true)); home.append(hint);
+  setTimeout(() => showA2HS(false), 900);                                   // QR 로 들어오면 바로 (닫으면 이 탭에서는 다시 안 뜸)
 }
+try { navigator.serviceWorker?.register("sw.js").catch(() => {}); } catch { /* 아티팩트 틀 등 */ }
 
 // ── 플랫폼 평면 미리보기 → 확정하면 출발 ──
 const pv = document.createElement("div"); pv.id = "mpv"; pv.setAttribute("role", "dialog"); platPg.append(pv);
@@ -367,7 +406,7 @@ function openPlanPv(no) {
   const p = PLATS.find((x) => x.no === no); if (!p) return;
   const i = PLATS.indexOf(p);
   pv.innerHTML = `<div class="pvc">
-    <div class="pvh"><b>${p.no}번 플랫폼</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "주거동 타입"} · 평면 (바닥 위 1.2m 에서 자름)</small></div>
+    <div class="pvh"><b>${p.no}번 플랫폼</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "주거동 타입"} · 1층 평면</small></div>
     <div class="pvimg">${p.plan ? `<img src="${esc(p.plan)}" alt="${p.no}번 플랫폼 평면">` : p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : ""}</div>
     <div class="pvb">
       <button data-a="prev" ${i <= 0 ? "disabled" : ""} aria-label="이전 플랫폼">‹</button>
@@ -398,7 +437,7 @@ function openStory(d) {
     <div class="body">
       ${s.lead ? `<p class="lead">${esc(s.lead)}</p>` : ""}
       ${para(s.text)}
-      ${(s.imgs || []).length ? `<div class="ph">${s.imgs.map((im) => `<figure><img src="${esc(im.src)}" alt="${esc(im.cap)}" loading="lazy"><figcaption>${esc(im.cap)}</figcaption></figure>`).join("")}</div>` : ""}
+      ${(s.imgs || []).length ? `<div class="ph">${s.imgs.map((im) => `<figure><img src="${esc(im.src)}" alt="${esc(im.cap)}" loading="lazy"></figure>`).join("")}</div>` : ""}
       ${s.arch_title || s.arch_text ? `<h3>${esc(s.arch_title || "건축")}</h3>${para(s.arch_text)}` : ""}
       ${(s.points || []).length ? `<ul>${s.points.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     </div></div>`;
@@ -406,3 +445,20 @@ function openStory(d) {
 }
 st.addEventListener("click", (e) => { if (e.target === st || e.target.closest("[data-a=close]")) st.classList.remove("on"); });
 for (const ev of ["pointerdown", "touchstart", "touchmove", "wheel"]) st.addEventListener(ev, (e) => e.stopPropagation(), { passive: true });
+
+// ── 첫 화면을 보는 동안 출발에 필요한 자료를 미리 받아 둠 (서비스 워커가 폰에 저장 → 출발하면 바로) ──
+(() => {
+  const L = window.__PREFETCH || []; if (!L.length || !("serviceWorker" in navigator)) return;
+  const ac = new AbortController(); let i = 0, done = 0;
+  const stop = () => ac.abort();
+  window.__prefetchStop = stop;
+  const conn = navigator.connection; if (conn?.saveData) return;              // 데이터 절약 모드면 안 함
+  const one = async () => {
+    while (i < L.length && !ac.signal.aborted) {
+      const f = L[i++];
+      try { const r = await fetch(new URL(f, document.baseURI).href, { signal: ac.signal, priority: "low" }); await r.arrayBuffer(); done++; } catch { /* 멈춤 · 실패 */ }
+    }
+  };
+  navigator.serviceWorker.ready.then(() => setTimeout(() => { if (!booted) for (let k = 0; k < 3; k++) one(); }, 1200)).catch(() => {});
+  window.__prefetchState = () => ({ done, total: L.length, stopped: ac.signal.aborted });
+})();

@@ -8,6 +8,8 @@
   "use strict";
   const BASE = new URL(".", document.baseURI).href;                 // 이 페이지가 놓인 폴더 (아티팩트 파일들의 뿌리)
   window.__MOBILE = true;
+  // 홈 화면에 추가 — 크롬 · 삼성 인터넷이 주는 설치 신호를 일찍 잡아 둠 (m/app.js 의 showA2HS 가 씀)
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); window.__bip = e; window.dispatchEvent(new Event("__bip")); });
   window.__MQ = window.__MQ || "";
 
   // ── 저장소 ──
