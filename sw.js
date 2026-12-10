@@ -1,5 +1,5 @@
 // 휴대폰판 서비스 워커 — 한 번 받은 자료 · 모형 · 질감 · 코드는 폰에 저장해 두고 바로 씀 (판 번호가 바뀌면 새로)
-const V = "cca8789894da", C = "makes-" + V;
+const V = "e3bb48da2985", C = "makes-" + V;
 const FRESH = /(\/|index\.html|dmap\.js|sw\.js)$/;             // 이것만 늘 새로 (그 밖은 저장한 것 먼저)
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil((async () => {

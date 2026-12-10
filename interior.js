@@ -208,8 +208,9 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
       geo.userData.deterrace = [n, nd]; }
     return n;
   }
+  const QS = new URLSearchParams((window.__MQ ?? location.search)), DET_H = QS.has("dh") ? +QS.get("dh") : 0, CREASE = QS.has("crease") ? (+QS.get("crease") < -1 ? null : +QS.get("crease")) : 0.7;   /* 2026-12-11: 켜 펴기(deterrace)는 끔 — 둥지 3층 천장 띠 위 끝의 0.1m 세로 조각을 접어 톱니를 만들었음. 법선은 꺾인 모서리(약 45° 넘음)를 건너 섞지 않음 — 세로 띠 ↔ 천장 아랫면 빛 번짐. 예전 방식 = ?dh=0.13&crease=-2 */
   function smoothNormals(geo, R = 0.3) {
-    deterrace(geo);
+    if (DET_H > 0) deterrace(geo, DET_H);
     const P = geo.attributes.position, I = geo.index ? geo.index.array : null, nf = I ? I.length / 3 : P.count / 3; if (!nf) return;
     const vi = (t, k) => (I ? I[t * 3 + k] : t * 3 + k), FN = new Float32Array(nf * 3), FU = new Float32Array(nf * 3), FC = new Float32Array(nf * 3), cells = new Map(), key = (x, y, z) => (x * 73856093) ^ (y * 19349663) ^ (z * 83492791);
     const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
@@ -230,8 +231,19 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
       const l = Math.hypot(sx, sy, sz), nx = l > 1e-9 ? sx / l : ox / ol, ny = l > 1e-9 ? sy / l : oy / ol, nz = l > 1e-9 ? sz / l : oz / ol;
       for (const k of [0, 1, 2]) own[u * 3 + k] = [nx, ny, nz][k];
     }
-    for (let v = 0; v < P.count; v++) { const u = uid[v]; N[v * 3] = own[u * 3]; N[v * 3 + 1] = own[u * 3 + 1]; N[v * 3 + 2] = own[u * 3 + 2]; }
-    geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    if (CREASE === null) {
+      for (let v = 0; v < P.count; v++) { const u = uid[v]; N[v * 3] = own[u * 3]; N[v * 3 + 1] = own[u * 3 + 1]; N[v * 3 + 2] = own[u * 3 + 2]; }
+      geo.setAttribute("normal", new THREE.BufferAttribute(N, 3)); return;
+    }
+    // 꺾인 모서리 살리기: 삼각형 귀퉁이마다 그 삼각형과 CREASE 안으로 같은 쪽을 보는 이웃 면만 더함 (세로 띠 ↔ 천장 아랫면처럼 꺾인 곳의 빛이 서로 번지지 않게)
+    const CN = new Float32Array(nf * 9);
+    for (let t = 0; t < nf; t++) for (let k = 0; k < 3; k++) { const u = uid[vi(t, k)], x = UP[u * 3], y = UP[u * 3 + 1], z = UP[u * 3 + 2], fx = FU[t * 3], fy = FU[t * 3 + 1], fz = FU[t * 3 + 2], ix = Math.floor(x / R), iy = Math.floor(y / R), iz = Math.floor(z / R); let sx = 0, sy = 0, sz = 0;
+      for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) { const L = cells.get(key(ix + dx, iy + dy, iz + dz)); if (!L) continue;
+        for (const q of L) { const qx = FC[q * 3] - x, qy = FC[q * 3 + 1] - y, qz = FC[q * 3 + 2] - z; if (qx * qx + qy * qy + qz * qz > R2) continue;
+          if (FU[q * 3] * fx + FU[q * 3 + 1] * fy + FU[q * 3 + 2] * fz < CREASE) continue; sx += FN[q * 3]; sy += FN[q * 3 + 1]; sz += FN[q * 3 + 2]; } }
+      const l = Math.hypot(sx, sy, sz) || 1; CN[t * 9 + k * 3] = l > 1e-9 ? sx / l : fx; CN[t * 9 + k * 3 + 1] = l > 1e-9 ? sy / l : fy; CN[t * 9 + k * 3 + 2] = l > 1e-9 ? sz / l : fz; }
+    const ng = geo.index ? geo.toNonIndexed() : geo; for (const nm of Object.keys(ng.attributes)) if (nm !== "normal") geo.setAttribute(nm, ng.attributes[nm]); geo.setIndex(null);
+    geo.setAttribute("normal", new THREE.BufferAttribute(CN, 3)); geo.computeBoundingBox(); geo.computeBoundingSphere();
   }
   function shade(m, kind, inv, far = false) {
     const tri = m.userData.tri, P = m.userData.pbr, T = m.userData.tile, lamp = kind !== "glass" ? 1 : 0, ghost = kind === "door", fixture = m.name === "light" ? 1 : 0, ceil = CEIL.has(m.name) ? 1 : 0;
