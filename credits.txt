@@ -1,0 +1,89 @@
+# 발표 화면(present/)이 가져다 쓰는 것
+
+| 무엇 | 출처 · 라이선스 | 어디에 | 쓰는 곳 |
+|---|---|---|---|
+| three.js r170 (+ Sky.js Preetham 식) | https://github.com/mrdoob/three.js · MIT | `dashboard/vendor/three/` (대시보드와 같이) | 렌더 전체, `web/env.js` 하늘 |
+| three-mesh-bvh | https://github.com/gkjohnson/three-mesh-bvh · MIT | `dashboard/vendor/three-mesh-bvh/` | `web/player.js` 걷기 부딪힘 (캡슐 shapecast — 예제 characterMovement 방법) |
+| ez-tree 1.1.0 | https://github.com/dgreenheck/ez-tree · MIT (Daniel Greenheck) · npm `@dgreenheck/ez-tree` | `dashboard/vendor/ez-tree/ez-tree.es.js` (+ LICENSE, 껍질 · 잎 그림이 들어 있음) | `web/vegetation.js` 나무 5종 |
+| ez-tree 데모 자산 (grass.glb · rock · flower) | 같은 저장소 `src/app/public` · MIT | `web/assets/eztree/` (+ LICENSE) | `web/vegetation.js` 풀 (바위 · 꽃은 Draco 압축이라 아직 안 씀) |
+| Poly Haven 질감 12종 (1k 색 · 법선 · AO/거칠기) | https://polyhaven.com · CC0 | `web/assets/textures/` (CREDITS.md 에 목록 · 작가) | `web/terrain.js` 땅 · `web/buildings.js` 집 |
+| tidewater | https://github.com/dgreenheck/tidewater · MIT | 가져온 코드 없음 (WebGPU · WGSL 자체 엔진) | 생각만 참고 (바다 분산 · 공기 원근 · 해안 거품) |
+| Rapier 0.21 (@dimforge/rapier3d-compat) | https://github.com/dimforge/rapier.js · Apache-2.0 | `dashboard/vendor/rapier3d-compat/rapier.mjs` (+ LICENSE, wasm 을 품은 ES 모듈) | `web/physics.js` 걷기 — 캐릭터 컨트롤러(계단 · 턱 자동 오르기 · 비탈 붙기 · 미끄러짐), 지형 높이장 + 삼각형 |
+| N8AO 2.1.0 | https://github.com/N8python/n8ao · CC0-1.0 | `dashboard/vendor/n8ao/N8AO.js` (+ LICENSE, 가져오기 경로 두 줄만 고침 — README) | `web/post.js` 그늘 (반 해상도 · 그늘만 받아 합성에 곱함) |
+| three.js r170 CSM (계단식 그림자) | three.js examples/jsm/csm · MIT | `dashboard/vendor/three/examples/jsm/csm/` (CSM · CSMShader · CSMFrustum) | `web/env.js` 그림자 3칸 (26m · 130m · 끝) |
+| Noto Serif KR | Google · Adobe · SIL OFL 1.1 | `web/assets/fonts/NotoSerifKR-sub.woff` (KS X 1001 한글 2,350자만 — README) | `web/story.js` 시작 이야기 글 |
+| 시작 이야기 그림 | 사용자 중간마감(설계스튜디오 문훈, G2026050) 그림 — 자본 · 여행 콜라주 · 골목 3장만 | `projects/율포리/발표/카드/` (줄여 복사 — 출처.md, 안 쓰는 것은 안씀/) | `web/story.js` 카드 |
+| rough.js 4.6.6 | https://github.com/rough-stuff/rough · MIT (Preet Shihn) | `dashboard/vendor/roughjs/rough.esm.js` | `web/story.js` 점 · 선 · 면 손그림 (바탕 지도는 `web/sketchmap.js` 가 사이트 지형으로 직접 그림) |
+| Poly Haven 질감 4종 더 (preconcrete_wall_001 · painted_concrete · metal_plate · square_concrete_pavers) | polyhaven.com · CC0 | `web/assets/textures/` (CREDITS.md) | `web/materials.js` 브릿지 · 동 · 주거동 실사 재질 (색은 실제 재료 색, 질감은 밝기 · 노멀 · 거칠기만) |
+| 브이월드 위성영상 (WMTS Satellite) | 국토교통부 공간정보 오픈플랫폼 · 출처 표기 · '불러와 보여 주기' 쓰임만 확인 | 저장 안 함 — `present/server.py` `/api/tile/sat` 이 그때그때 받아 메모리에만 | `web/geo.js` 사이트 지형 색 · 바깥 지형 · 마을 지붕 색, 화면 오른쪽 아래 출처 |
+| AWS Terrain Tiles (terrarium) | Mapzen 외 (SRTM · ETOPO 등) · 공개 · 출처 표기 | 저장 안 함 — `/api/tile/dem` | `web/geo.js` 바깥 지형 실제 고도 (해안선 · 산줄기) |
+| tidewater 바다 (OceanFFT · WaterSurface · WaterMaterial · FoamTexture) | https://github.com/dgreenheck/tidewater · MIT (DRG Software Solutions) | `web/water.js` 에 WebGL2 로 옮김 (WGSL → GLSL, 컴퓨트 → 조각 셰이더 Stockham 패스) — 스펙트럼 식 · 거품 · 셰이딩 상수 그대로 | 바다 · 물속 · 거품 · 부서지는 파도(가볍게) |
+| tidewater 설정 (바다 상태 Calm · Breezy · Choppy · Storm, 맑기 · 흰 물결 식) | 같은 저장소 `src/ui/AppUI.js` · MIT | `web/settings.js` | 설정 창 |
+| tidewater 생각 (WakeSim · Spray · AirMotes · FishStand 가격판 · Advance time) — 코드는 새로 씀 | 같은 저장소 · MIT | `web/boats.js` 배 자국 · `web/spray.js` · `web/airmotes.js` · `web/life.js` 가격표 · `web/settings.js` 해 흐름 | 바다 · 시장 · 하늘 |
+| Microsoft Rocketbox 아바타 2명 (joe · marta, 동작 7) | https://github.com/microsoft/Microsoft-Rocketbox · MIT (tidewater 저장소 사본) | `web/assets/people/` (+ LICENSE-Rocketbox.md) | `web/life.js` 시장 상인 · 손님 · 걷는 사람 (걸음은 코드로) |
+| Microsoft Rocketbox 아바타 6명 더 (Male_Adult_05 · 09 · 13 · Female_Adult_05 · 03 · 09) + 모션캡처 동작 (walk_neutral · walk_neutral_02 · walk_slow_01 · walk_stroll_01 · sit_table_idle_look_around · sit_table_gestic_shrug_01 · sit_chair_idle_look_around · gestic_talk_relaxed_01 · gestic_shrug_01 · idle_breathe_01 · idle_look_around_01 · wave_01, 남 · 여) | https://github.com/microsoft/Microsoft-Rocketbox · MIT — `Assets/Avatars/Adults/*/Export/*.fbx` · `Textures/*.tga` · `Assets/Animations/all_animations_max_motextr_{xy,static}/` 를 2026-11-26 에 받아 glb · json 으로 바꿈 (바꿀 때만 three.js FBXLoader · TGALoader · GLTFExporter(MIT)를 unpkg 에서 — 화면은 안 씀) | `web/assets/people/` m05 · m09 · m13 · f05 · f03 · f09 .glb · anim_joe · anim_marta · anim_m · anim_f .json (README.md) | `web/life.js` 사람 여덟 종류 · 걸음 · 앉기 · 서서 이야기 |
+| Freesound 녹음 20개 (먼 파도 · 찰랑임 · 바람 · 갈매기 · 숲 새 · 풀벌레 · 아침 새 · 물속 · 발소리 4 · 퐁당 · 첨벙 · 시장 활어 퍼덕 · 물 튐 · 동전 · 배 옆구리 물 · 해변 파도 밀려옴 · 부서짐) | freesound.org · CC0 1.0 (tidewater 가 고른 것, 작가 목록 = `web/assets/audio/CREDITS-tidewater.md`) | `web/assets/audio/` | `web/sound.js` |
+| Poly Haven 모델 10종 (plastic_crate_01 · 02 · plastic_monobloc_chair_01 · wicker_basket_01 · wooden_crate_01 · food_apple_01 · food_pears_asian_01 · yellow_onion · cardboard_box_01 · wooden_stool_01, 1k glTF) | polyhaven.com · CC0 | `web/assets/props/` | `web/life.js` 시장 — 지금은 플라스틱 상자 · 포장마차 의자만 씀 (가까운 구역 95m 안) |
+| OpenStreetMap 도로 · 땅 쓰임 | © OpenStreetMap contributors · ODbL | `projects/<이름>/발표/osm.json` (Overpass 2026-11-25, 사이트 좌표로) | `web/life.js` 차선 · 전봇대 · 가로등 · 가드레일 · 차 · 걷는 길, `web/signs.js` 실제 가게 간판(이름), `web/terrain.js` 해변 모래(natural=beach) |
+
+방법만 참고한 것 (코드 안 가져옴): 갈매기 무리 짓기 = Reynolds boids (three.js 예제 webgl_gpgpu_birds 와 같은 규칙, CPU 로 직접) · 목탄 스케치 = 깊이 · 밝기 경계선 + 밝기 단계 빗금(Tonal Art Maps 생각) + 초당 8번 다시 그리는 선(Sable 의 낮은 프레임 선) · 해 빛줄기 = GPU Gems 3 의 화면 방사 흐림 ·
+글 나타내기 = Pentiment 의 잉크 번짐 생각을 CSS 로 · 카드 구성 = Superstudio '12개의 이상 도시' · Exodus 같은 그림+짧은 글 묶음 · TAA = three TAAUNode · tidewater TemporalUpscale 생각(Halton · YCoCg 분산 자르기 · Karis 톤 가중) · 상인 말풍선 = threejs.org 쇼케이스 messenger(abeto) · 코스틱 = 움직이는 셀 경계 · 생물발광 고리 = 직접.
+
+받은 날 2026-11-25. 사용자 아카이브(JOE'S AEC Archive)에는 위 것들 중 Babylon.js 말고는 없음 — ez-tree · Poly Haven · tidewater · Rapier · N8AO · pmndrs/postprocessing 이 추가 후보.
+
+## 2026-11-26 더한 것
+
+- Poly Haven 질감 7종 더 (concrete_wall_008 · wood_textured_concrete · white_stucco · granite_tile_03 · plywood · laminate_floor_02 · rough_linen) — CC0 — `web/assets/textures/` (CREDITS.md) — `web/materials.js` 건축 재질.
+- 흑백 영화 도입부의 그림 6 · 영상 2 · 내레이션 9 (`projects/<이름>/발표/영화/`) — Higgsfield 로 새로 만든 것 (gpt_image_2_6 · magi_2 · seed_audio). 남의 저작물을 받아 쓴 것이 아님. 실제 사람 · 장소가 아님.
+- 참고만 한 곳 (코드 · 그림 안 가져옴): leap-for-mankind.com (흑백 기록 영화 도입부 구성) · lumen-decor-studio.vercel.app (실내 빛) · rainyworlds.com (비 오는 날 불빛 · 창 물방울) · 카카오맵 지도 · 로드뷰 (실제 배치 · 차선 · 포장 색을 눈으로 확인).
+
+## 2026-11-26 밤 더한 것 (tidewater 그대로 가져옴)
+
+- ~~`web/tw/` tidewater 어선 생성 코드~~ — 2026-11-26 밤 뺌 (사용자: 어선은 디테일하게 필요 없음 · 척당 4.6만 꼭짓점이 그림자까지 FPS 를 깎음). 지금 어선은 예전 절차 모형.
+- `web/assets/debris/` — tidewater 가 쓰던 Poly Haven 실측 스캔 (Dead Quiver Trunk · Branch 01 · 02 · Lambis Shell), CC0. 원 크레딧 `assets/debris/CREDITS.md`.
+- `projects/율포리/발표/실사/` — 사용자 중간마감 PDF 의 장소 사진 (카카오 로드뷰 화면 캡처 — 사용자 자료, 발표용).
+
+## 2026-11-26 밤 12차 (참고만 — 가져온 코드 없음)
+
+- leap-for-mankind.com 도입부의 '영상 송출 방식'(옛 브라운관 화면 — 둥근 모서리 · 주사선 · 형광체 줄 · 금색 고리 단추)을 보고 `web/film.js` 의 CSS 로 새로 씀 (그 사이트 코드 · 영상은 안 씀 — 라이선스 없음).
+
+## 2026-11-27 13차
+
+- AgX 톤 매핑 — three.js r170 `tonemapping_pars_fragment` (MIT) 의 AgX 식을 `web/post.js` 에 그대로 옮김 (+ 우리 'punchy' 모양 값).
+- Microsoft Rocketbox 동작 9개 더 (MIT): `m_/f_dancing_cool · dancing_neutral · claphands_01 · cheer_01 · cell_phone_textmessage · drink_drinking · idle_stretch_arms_01 · gestic_laugh_low · headphones_idle` → `web/assets/people/anim_m.json` · `anim_f.json`.
+- 참고만 (코드 안 가져옴): rainyworlds.com (숲 · 비 · 안개 분위기) · lumen-decor-studio.vercel.app (낮은 해 · 따뜻한 번짐) · realism-effects · takram three-geospatial · pmndrs postprocessing (조사).
+
+## 2026-12-08 사람 · 차 모델
+- `web/assets/people/` m30 · w20 · w60 · m60 .glb · `web/assets/cars/` sedan · suv · truck (.glb · _map.jpg · _mask.png): Google Flow 그림 → Tripo H2.5 (무료 크레딧 — **공개 · 비상업**, 학교 발표용으로만), 사람 뼈대 무게 = Adobe Mixamo, 동작 = Microsoft Rocketbox(MIT). 읽는 곳 `web/life.js` · `web/cars.js`.
+
+## 2026-12-09 D동 수직 아쿠아리움 (물고기 · 산호 스캔)
+- `projects/율포리/print/도면/내부계획/보기/aq/` (목록 원본 = 그 폴더 CREDITS.txt) — Objaverse 1.0(Sketchfab 공개 자료)의 3D 스캔을 크기를 줄이고 질감을 다시 구움. 라이선스는 자료집 기록 기준.
+- **CC BY 4.0 (저작자 표기)**: ffishAsia and floraZia (Yuichi Kano) — Spotline Sardine · Chub Mackerel · Stripey · Striped Boarfish · Barred Knifejaw · Red Seabream · Red Naped Wrasse · Steephead Parrotfish · Valentin's Sharpnose Puffer · Greater Amberjack · Luna Lionfish · Japanese Eagle Ray / DigitalLife3D — Juvenile Green Sea Turtle / VapTor — Clown Fish / RISD Nature Lab — Coral · Rose Brain Coral · Staghorn coral / CaptainObvious — Pavona Coral · Coral head / Blaret — Claret Tall Seaweed
+- **CC0**: Digital Atlas of Ancient Life — Montastrea cavernosa (PRI 13355) / Smithsonian Institution — Corallium sp.
+- 화면 코드 `web/aquarium.js` = 보기 화면의 aquarium.js 를 옮김. 화면 오른쪽 아래 출처 줄에도 저작자를 적음.
+
+
+## D동 수조 물고기 3D 스캔
+D동 수직 아쿠아리움 — 쓴 3D 스캔 (크기를 줄이고 질감을 다시 구움)
+Objaverse 1.0 (Sketchfab 공개 자료), 라이선스는 자료집 기록 기준
+
+CC BY 4.0 — ffishAsia and floraZia (Yuichi Kano, 실물 사진 측량)
+  sardine  マイワシ Spotline Sardine, Sardinops melanostictus
+  mackerel マサバ Chub Mackerel, Scomber japonicus
+  stripey  カゴカキダイ Stripey, Microcanthus strigatus
+  boarfish テングダイ Striped Boarfish, Evistias acutirostris
+  knifejaw イシダイ Barred Knifejaw, Oplegnathus fasciatus
+  seabream マダイ Red Seabream, Pagrus major
+  wrasse   アカササノハベラ Red Naped Wrasse, Pseudolabrus eoethinus
+  parrot   ナンヨウブダイ Steephead Parrotfish, Chlorurus microrhinos
+  puffer   シマキンチャクフグ Valentin's Sharpnose Puffer
+  amberjack カンパチ Greater Amberjack, Seriola dumerili
+  lionfish ミノカサゴ Luna Lionfish, Pterois lunulata
+  ray      トビエイ Japanese Eagle Ray, Myliobatis tobijei
+CC BY 4.0 — DigitalLife3D: turtle "Model 72B - Juvenile Green Sea Turtle"
+CC BY 4.0 — VapTor: clown "Clown Fish"
+CC BY 4.0 — RISD Nature Lab: polyp "Coral", plate "Rose Brain Coral", staghorn "Staghorn coral"
+CC BY 4.0 — CaptainObvious: mound "Pavona Coral", head "Coral head"
+CC BY 4.0 — Blaret: weed "Claret Tall Seaweed"
+CC0 — Digital Atlas of Ancient Life: star "Montastrea cavernosa (PRI 13355)"
+CC0 — Smithsonian Institution: fan "Corallium sp."

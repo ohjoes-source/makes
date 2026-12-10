@@ -1,0 +1,23 @@
+D동 수직 아쿠아리움 — 쓴 3D 스캔 (크기를 줄이고 질감을 다시 구움)
+Objaverse 1.0 (Sketchfab 공개 자료), 라이선스는 자료집 기록 기준
+
+CC BY 4.0 — ffishAsia and floraZia (Yuichi Kano, 실물 사진 측량)
+  sardine  マイワシ Spotline Sardine, Sardinops melanostictus
+  mackerel マサバ Chub Mackerel, Scomber japonicus
+  stripey  カゴカキダイ Stripey, Microcanthus strigatus
+  boarfish テングダイ Striped Boarfish, Evistias acutirostris
+  knifejaw イシダイ Barred Knifejaw, Oplegnathus fasciatus
+  seabream マダイ Red Seabream, Pagrus major
+  wrasse   アカササノハベラ Red Naped Wrasse, Pseudolabrus eoethinus
+  parrot   ナンヨウブダイ Steephead Parrotfish, Chlorurus microrhinos
+  puffer   シマキンチャクフグ Valentin's Sharpnose Puffer
+  amberjack カンパチ Greater Amberjack, Seriola dumerili
+  lionfish ミノカサゴ Luna Lionfish, Pterois lunulata
+  ray      トビエイ Japanese Eagle Ray, Myliobatis tobijei
+CC BY 4.0 — DigitalLife3D: turtle "Model 72B - Juvenile Green Sea Turtle"
+CC BY 4.0 — VapTor: clown "Clown Fish"
+CC BY 4.0 — RISD Nature Lab: polyp "Coral", plate "Rose Brain Coral", staghorn "Staghorn coral"
+CC BY 4.0 — CaptainObvious: mound "Pavona Coral", head "Coral head"
+CC BY 4.0 — Blaret: weed "Claret Tall Seaweed"
+CC0 — Digital Atlas of Ancient Life: star "Montastrea cavernosa (PRI 13355)"
+CC0 — Smithsonian Institution: fan "Corallium sp."

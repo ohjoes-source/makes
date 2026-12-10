@@ -1,0 +1,33 @@
+# 텍스처 출처 — Poly Haven (https://polyhaven.com), CC0 1.0 (출처 표기 의무 없음, 감사의 뜻으로 적음)
+
+- `sparse_grass` — 잔디 · 풀밭 · Sparse Grass · 작가 Amal Kumar · https://polyhaven.com/a/sparse_grass · 받은 것 1k diff, nor, arm
+- `forest_ground_04` — 숲 바닥 · Forest Ground 04 · 작가 Rob Tuytel, Rico Cilliers · https://polyhaven.com/a/forest_ground_04 · 받은 것 1k diff, nor, arm
+- `coast_sand_01` — 모래 해변 · Coast Sand 01 · 작가 Rob Tuytel · https://polyhaven.com/a/coast_sand_01 · 받은 것 1k diff, nor, arm
+- `aerial_rocks_02` — 바위 · 절개면 · Aerial Rocks 02 · 작가 Rob Tuytel · https://polyhaven.com/a/aerial_rocks_02 · 받은 것 1k diff, nor, arm
+- `asphalt_02` — 아스팔트 도로 · Asphalt 02 · 작가 Rob Tuytel · https://polyhaven.com/a/asphalt_02 · 받은 것 1k diff, nor, arm
+- `concrete_pavers` — 보도블록 · Concrete Pavers · 작가 Amal Kumar · https://polyhaven.com/a/concrete_pavers · 받은 것 1k diff, nor, arm
+- `red_brick_03` — 벽돌 외벽 · Red Brick 03 · 작가 Rob Tuytel · https://polyhaven.com/a/red_brick_03 · 받은 것 1k diff, nor, arm
+- `white_plaster_02` — 흰 미장 외벽 · White Plaster 02 · 작가 Rob Tuytel · https://polyhaven.com/a/white_plaster_02 · 받은 것 1k diff, nor, arm
+- `beige_wall_001` — 베이지 외벽 · Beige Wall 001 · 작가 Dimitrios Savva, Rico Cilliers · https://polyhaven.com/a/beige_wall_001 · 받은 것 1k diff, nor, arm
+- `concrete_tile_facade` — 타일 외벽 · Concrete Tile Facade · 작가 Charlotte Baglioni · https://polyhaven.com/a/concrete_tile_facade · 받은 것 1k diff, nor, arm
+- `corrugated_iron_02` — 골강판 지붕 · Corrugated Iron 02 · 작가 Jenelle van Heerden, Sergej Majboroda · https://polyhaven.com/a/corrugated_iron_02 · 받은 것 1k diff, nor, arm
+- `brushed_concrete` — 콘크리트 옥상 · Brushed Concrete  · 작가 Dario Barresi, Dimitrios Savva · https://polyhaven.com/a/brushed_concrete · 받은 것 1k diff, nor, arm
+
+- `preconcrete_wall_001` — 브릿지 구조 · 프리캐스트 콘크리트 · Preconcrete Wall 001 · 작가 Dimitrios Savva, Rico Cilliers · https://polyhaven.com/a/preconcrete_wall_001 · 받은 것 1k diff, nor, arm
+- `painted_concrete` — 동 · 주거동 흰 벽 · 칠한 콘크리트 · Painted Concrete · 작가 Dario Barresi, Dimitrios Savva · https://polyhaven.com/a/painted_concrete · 받은 것 1k diff, nor, arm
+- `metal_plate` — 빨간 레일 · 철골 · 철판 · Metal Plate · 작가 Rob Tuytel · https://polyhaven.com/a/metal_plate · 받은 것 1k diff, nor, arm
+- `square_concrete_pavers` — 브릿지 보행 데크 · 콘크리트 블록 · Square Concrete Pavers · 작가 Amal Kumar · https://polyhaven.com/a/square_concrete_pavers · 받은 것 1k diff, nor, arm
+
+받은 날 2026-11-25 (present/ 발표 화면). 라이선스 https://polyhaven.com/license
+
+## 2026-11-26 더 받은 것 (건축 재질 다시 맵핑 — materials.js ARCH_IDS, 모두 Poly Haven CC0 · 1k diff, nor, arm)
+
+- `concrete_wall_008` — 브릿지 옆면 · 기둥 · 노출 콘크리트 · https://polyhaven.com/a/concrete_wall_008
+- `wood_textured_concrete` — 브릿지 상판 밑 · 송판 무늬 콘크리트 · https://polyhaven.com/a/wood_textured_concrete
+- `white_stucco` — 동 흰 벽 · 주거동 흰 벽 · https://polyhaven.com/a/white_stucco
+- `granite_tile_03` — 브릿지 걷는 면 · https://polyhaven.com/a/granite_tile_03
+- `plywood` — 주거동 실내 벽 · 천장 · 가구 · 시장 나무 · https://polyhaven.com/a/plywood
+- `laminate_floor_02` — 주거동 마루 · 나무 데크 · https://polyhaven.com/a/laminate_floor_02
+- `rough_linen` — 소파 · 침구 · https://polyhaven.com/a/rough_linen
+
+(예전 4종 preconcrete_wall_001 · painted_concrete · metal_plate · square_concrete_pavers 는 이제 건축 재질에 안 씀.)

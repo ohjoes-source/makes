@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>율포리 발표 — 휴대폰</title>
+  <meta name="claude:search" content="율포리 설계 발표의 3D 세계를 휴대폰에서 체험하는 페이지. 플랫폼을 타고 브릿지를 따라가거나, 동을 골라 안으로 들어가거나, 사이트를 직접 걸어 다닌다. 왼쪽 아래 막대로 움직이고 화면을 끌어 둘러본다.">
+  <script type="importmap">
+{
+  "imports": {
+    "three": "./vendor/three/build/three.module.js",
+    "three/addons/": "./vendor/three/examples/jsm/",
+    "three-mesh-bvh": "./vendor/three-mesh-bvh/build/index.module.js",
+    "@recast-navigation/core": "./vendor/recast-navigation/core/index.mjs.js",
+    "@recast-navigation/generators": "./vendor/recast-navigation/generators/index.mjs.js",
+    "@recast-navigation/three": "./vendor/recast-navigation/three/index.mjs.js",
+    "@recast-navigation/wasm": "./vendor/recast-navigation/wasm/recast-navigation.wasm.js",
+    "/vendor/": "./vendor/"
+  }
+}
+</script>
+  <style>
+    :root { --ink: #f4f1ea; --dim: rgba(244, 241, 234, .72); --glass: rgba(14, 18, 24, .46); --line: rgba(255, 255, 255, .16); --accent: #ef6060; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e12; color: var(--ink);
+      font: 15px/1.55 "Pretendard", "Malgun Gothic", "맑은 고딕", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+    #view { position: fixed; inset: 0; }
+    #view canvas { display: block; width: 100%; height: 100%; outline: none; }
+    .hud { position: fixed; pointer-events: none; transition: opacity .6s ease; }
+    body.clean .hud.opt { opacity: 0 !important; }
+
+    /* 불러오기 */
+    #load { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+      background: radial-gradient(ellipse at 50% 40%, #1b2430, #07090c 70%); z-index: 50; transition: opacity 1.2s ease; }
+    #load h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -.01em; }
+    #load .bar { width: 340px; height: 3px; background: rgba(255, 255, 255, .12); border-radius: 2px; overflow: hidden; }
+    #load .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .25s ease; }
+    #load .msg { color: var(--dim); font-size: 13px; min-height: 1.4em; }
+    #load.gone { opacity: 0; pointer-events: none; }
+
+    /* 제목 카드 (처음 · 끝) */
+    #title { left: 0; right: 0; top: 34%; text-align: center; opacity: 0; text-shadow: 0 2px 24px rgba(0, 0, 0, .45); }
+    #title h1 { margin: 0; font-size: clamp(27px, 3.52vw, 54px); font-weight: 650; letter-spacing: -.02em; }
+    #title h2 { margin: 6px 0 0; font-size: clamp(13px, 1.2vw, 19px); font-weight: 400; color: var(--dim); }
+    #title p { max-width: 760px; margin: 18px auto 0; font-size: clamp(11px, .84vw, 14px); color: var(--dim); }
+    #title.on { opacity: 1; }
+    #title h2, #title p { color: #fff; text-shadow: 0 1px 14px rgba(0, 0, 0, .75), 0 0 3px rgba(0, 0, 0, .5); }
+    #title::before { content: ""; position: absolute; z-index: -1; inset: -16vh 12vw; background: radial-gradient(closest-side, rgba(6, 9, 13, .42), transparent); }
+
+
+    /* 경로 진행 띠 */
+    #route { left: clamp(20px, 3vw, 56px); right: clamp(20px, 3vw, 56px); bottom: 26px; height: 30px; }
+    #route .rail { position: absolute; left: 0; right: 0; top: 13px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .22); }
+    #route .done { position: absolute; left: 0; top: 13px; height: 3px; border-radius: 2px; background: var(--accent); width: 0; }
+    #route .tick { position: absolute; top: 6px; width: 17px; height: 17px; margin-left: -9px; border-radius: 50%; background: rgba(20, 24, 30, .75);
+      border: 1.5px solid rgba(255, 255, 255, .55); font-size: 10px; font-weight: 700; display: grid; place-items: center; transition: background .4s, color .4s; }
+    #route .tick.past { background: var(--ink); color: #11151b; border-color: var(--ink); }
+    #route .tick.now { background: var(--accent); color: #fff; border-color: var(--accent); transform: scale(1.25); }
+    #route .unit { position: absolute; top: 9px; width: 11px; height: 11px; margin-left: -6px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 3px rgba(239, 96, 96, .45); }
+
+    /* 프로젝트 이름 */
+    #brand { left: clamp(20px, 3vw, 56px); top: 22px; font-size: 13px; letter-spacing: .02em; color: var(--dim); }
+    #brand b { color: var(--ink); font-weight: 650; margin-right: 8px; }
+    /* 확정 주거동 고르기 (보이는 모양만) */
+    #houseBox { left: calc(clamp(20px, 3vw, 56px) + 150px); top: 17px; font-size: 12px; color: var(--dim); pointer-events: auto; }
+    #houseBox select { font: 12px inherit; color: var(--ink); background: rgba(16, 20, 26, .72); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; margin-left: 6px; max-width: 220px; }
+
+    /* FPS */
+    #fps { right: 18px; top: 16px; padding: 10px 12px 8px; min-width: 190px; border-radius: 12px; background: rgba(10, 13, 18, .55);
+      border: 1px solid var(--line); font: 12px/1.45 ui-monospace, Consolas, "Malgun Gothic", monospace; color: var(--dim); }
+    #fps .big { font: 600 26px/1 ui-monospace, Consolas, monospace; color: var(--ink); }
+    #fps .big small { font-size: 12px; font-weight: 400; color: var(--dim); margin-left: 4px; }
+    #fps canvas { display: block; margin: 6px 0 4px; width: 190px; height: 38px; }
+    #fps.ok .big { color: #8ce99a; } #fps.warn .big { color: #ffd43b; } #fps.bad .big { color: #ff8787; }
+    #fps .more { display: none; } #fps.detail .more { display: block; }
+
+    /* 동 설명 (2026-12-09 사용자: G동 밤바다 글 양식으로 모든 동을) — 금색 이름 · 명조 한 문장 · 부제, 화면 아래 가운데 */
+    #card { left: 50%; bottom: 11vh; width: max-content; max-width: min(1700px, 90vw); transform: translate(-50%, 14px); text-align: center; opacity: 0; transition: opacity 1s ease, transform 1s ease; pointer-events: none;
+      word-break: keep-all; text-wrap: balance; text-shadow: 0 2px 18px rgba(0, 0, 0, .75), 0 0 3px rgba(0, 0, 0, .55); }
+    #card.on { opacity: 1; transform: translate(-50%, 0); }
+    #card::before { content: ""; position: absolute; z-index: -1; inset: -9vh -16vw -12vh; background: radial-gradient(closest-side, rgba(6, 9, 13, .56), rgba(6, 9, 13, .3) 50%, transparent); }
+    #card .k { font: 700 max(11px, 1.2vh)/1 "Pretendard", "Malgun Gothic", sans-serif; letter-spacing: .3em; text-indent: .3em; color: #f6cd95; text-transform: uppercase; margin-bottom: 1.2vh; }
+    #card .t { font: 600 max(19px, 2.56vh)/1.4 "Noto Serif KR", "Batang", serif; color: #fff; }
+    #card .s { margin-top: 1vh; font: 400 max(11px, 1.44vh)/1.5 "Noto Serif KR", "Batang", serif; color: rgba(255, 255, 255, .88); }
+    #card .g { display: grid; justify-items: center; } #card .a, #card .b { grid-area: 1 / 1; align-self: start; transition: opacity .8s ease, transform .8s ease; }
+    #card .b { align-self: end; opacity: 0; transform: translateY(10px); max-width: min(900px, 58vw); } #card.more .a { opacity: 0; transform: translateY(-8px); } #card.more .b { opacity: 1; transform: none; }
+    #card .b .s { margin: 0; color: #f6dcb8; } #card .b p { margin: .8vh 0 0; font: 500 max(13px, 1.64vh)/1.62 "Noto Serif KR", "Batang", serif; color: #fff; text-wrap: pretty; }
+    #card .f { display: flex; justify-content: center; gap: 3.5vh; margin-top: 1.4vh; } #card .f span { font: 500 max(10px, 1.08vh)/1.2 "Pretendard", "Malgun Gothic", sans-serif; color: rgba(255, 255, 255, .8); letter-spacing: .06em; }
+    /* (2026-12-09 사용자: 큰 글은 더 아래로 · 자세한 글로 바뀌면 화면 왼쪽에 옅은 반투명 바탕) */
+    #card { transition: opacity 1s ease, transform 1s ease, left 1.1s cubic-bezier(.3, .1, .2, 1), bottom 1.1s cubic-bezier(.3, .1, .2, 1); }
+    #card.more { left: 2.2vw; bottom: 9vh; width: min(460px, 23vw); max-width: none; text-align: left; transform: translate(0, 14px); }   /* 화면 왼쪽 세로 띠 (2026-12-09 사용자 그림) */
+    #card.more .f { display: none; } #card.more .b p, #card.more .b .s { text-shadow: 0 1px 3px rgba(0, 0, 0, .75), 0 0 10px rgba(0, 0, 0, .35); }   /* 자세한 글에는 층수 · 면적 · 높이 숫자 없음 */
+    #card.on.more { transform: none; }
+    #card.more::before { inset: -2.6vh -1.7vw; border-radius: 14px; background: rgba(8, 11, 15, .26); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); transition: background .8s; }
+    #card:not(.more) .b { position: absolute; left: 0; right: 0; bottom: 0; visibility: hidden; } #card.more .a { position: absolute; left: 0; right: 0; top: 0; }   /* 안 보이는 쪽 글이 자리를 차지해 큰 글이 위로 떠 있던 것 */
+    #card.more .k { text-indent: 0; } #card.more .g { justify-items: start; } #card.more .b { max-width: 100%; } #card.more .f { justify-content: flex-start; }
+    #card .f b { display: block; font: 600 max(16px, 2.16vh)/1.25 "Noto Serif KR", "Batang", serif; color: #f6cd95; letter-spacing: 0; }
+
+    /* 조작 안내 */
+    #keys { right: 18px; bottom: 64px; font-size: 12px; color: var(--dim); text-align: right; line-height: 1.7; }
+    #keys kbd { font: 11px ui-monospace, Consolas, monospace; padding: 1px 5px; border: 1px solid var(--line); border-radius: 4px; background: rgba(0, 0, 0, .25); color: var(--ink); }
+    #toast { left: 50%; top: 22px; transform: translateX(-50%); padding: 7px 14px; border-radius: 999px; background: rgba(10, 13, 18, .6);
+      border: 1px solid var(--line); font-size: 13px; opacity: 0; }
+    #toast.on { opacity: 1; }
+
+    /* 성능 요약 */
+    #report { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 86vw); padding: 22px 26px; border-radius: 16px;
+      background: rgba(10, 13, 18, .82); border: 1px solid var(--line); display: none; pointer-events: auto; font-size: 14px; }
+    #report.on { display: block; }
+    #report h3 { margin: 0 0 10px; font-size: 18px; }
+    #report table { width: 100%; border-collapse: collapse; } #report td { padding: 4px 0; border-bottom: 1px solid var(--line); }
+    #report td:last-child { text-align: right; font-family: ui-monospace, Consolas, monospace; color: var(--ink); }
+    #report .note { margin-top: 10px; font-size: 12px; color: var(--dim); }
+
+    /* 시작 메뉴 */
+    #menu { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 22px; z-index: 40;
+      background: radial-gradient(ellipse at 50% 55%, rgba(8, 12, 18, .25), rgba(5, 7, 10, .72)); }
+    #menu.on { display: flex; }
+    #menu h1 { margin: 0; font-size: clamp(34px, 4vw, 62px); font-weight: 650; letter-spacing: -.02em; text-shadow: 0 2px 30px rgba(0, 0, 0, .5); }
+    #menu h2 { margin: -12px 0 6px; font-size: clamp(15px, 1.3vw, 20px); font-weight: 400; color: var(--dim); }
+    #menu .modes { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+    #menu button { width: 250px; padding: 18px 20px 16px; border-radius: 16px; border: 1px solid var(--line); background: rgba(14, 18, 24, .58); color: var(--ink);
+      font: inherit; text-align: left; cursor: pointer; backdrop-filter: blur(12px); transition: transform .15s, background .15s; }
+    #menu button:hover { transform: translateY(-2px); background: rgba(30, 38, 48, .7); }
+    #menu button b { display: block; font-size: 19px; margin-bottom: 6px; }
+    #menu button span { font-size: 13px; color: var(--dim); line-height: 1.5; }
+    #menu .foot { font-size: 12px; color: var(--dim); }
+    /* 미니맵 · 안내 · 조준점 */
+    #mini { left: clamp(20px, 3vw, 56px); top: 54px; width: 230px; height: 230px; border-radius: 14px; border: 1px solid var(--line); overflow: hidden; display: none; background: #0b0f14; }
+    body.walk #mini, body.ride #mini { display: block; }
+    #mini canvas { width: 100%; height: 100%; display: block; }
+    #prompt { left: 50%; bottom: 120px; transform: translateX(-50%); padding: 9px 16px; border-radius: 999px; background: rgba(10, 13, 18, .62); border: 1px solid var(--line);
+      font-size: 15px; opacity: 0; }
+    #prompt.on { opacity: 1; }
+    #prompt kbd { font: 12px ui-monospace, Consolas, monospace; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: rgba(255, 255, 255, .12); margin-right: 6px; }
+    #cross { left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255, 255, 255, .8); box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); display: none; }
+    body.walk.locked #cross { display: block; }
+    body.walk #route { display: none; }
+    #lockhint { left: 50%; top: 58%; transform: translateX(-50%); font-size: 14px; color: var(--ink); padding: 8px 14px; border-radius: 10px; background: rgba(10, 13, 18, .55); display: none; }
+    body.walk:not(.locked) #lockhint { display: block; }
+  body.walk #card, body.ride #card { bottom: max(184px, 17vh); } #lockhint { top: 9% !important; }
+  body.inplat #card, body.indong #card { opacity: 0 !important; } #fps, #bw-btn, #shot-btn, #set-btn, #vid-btn { transition: opacity .4s; } body.fl-open :is(#fps, #bw-btn, #shot-btn, #set-btn, #vid-btn) { opacity: 0; pointer-events: none; } body.fl-open #card { opacity: 0 !important; transition: opacity .6s; }   /* 층 이름과 겹치지 않게 */
+    #flyCap { position: fixed; left: 48px; bottom: max(15vh, 136px); z-index: 20; color: #fff; opacity: 0; transform: translateY(8px); transition: opacity .6s, transform .6s; text-shadow: 0 1px 16px rgba(0,0,0,.6); pointer-events: none; max-width: 46vw; }
+    #flyCap.on { opacity: 1; transform: none; } #flyCap b { display: block; font-size: 25px; font-weight: 700; letter-spacing: -.02em; border-left: 3px solid #d8443c; padding-left: 14px; } #flyCap span { display: block; margin-top: 6px; padding-left: 17px; font-size: 15px; opacity: .88; }
+  </style>
+  <link rel="stylesheet" href="m/mobile.css">
+</head>
+<body>
+  <div id="view"></div>
+  <div id="load"><h1>Makes</h1><div class="bar"><i></i></div><div class="msg">준비 중…</div></div>
+  <div id="brand" class="hud opt"></div>
+  <div id="houseBox" class="hud opt">플랫폼 <select id="houseSel" title="확정 주거동 34 — 보이는 모양만 바뀜 (브릿지 · 걸림 검사 그대로)"></select></div>
+  <div id="title" class="hud"><h1></h1><h2></h2><p></p></div>
+  <div id="card" class="hud"></div>
+  <div id="route" class="hud opt"><div class="rail"></div><div class="done"></div></div>
+  <div id="fps" class="hud ok"><div class="big">--<small>fps</small></div><canvas width="380" height="76"></canvas><div class="line"></div><div class="more"></div></div>
+  <div id="keys" class="hud opt"></div>
+  <div id="toast" class="hud"></div>
+  <div id="report" class="hud"></div>
+  <div id="mini" class="hud opt"><canvas width="460" height="460"></canvas></div>
+  <div id="prompt" class="hud"></div>
+  <div id="cross" class="hud"></div>
+  <div id="lockhint" class="hud">화면을 누르면 마우스로 둘러봅니다 · <b>M</b> 메뉴</div>
+  <div id="menu">
+    <h1></h1><h2></h2>
+    <div class="modes">
+      <button data-mode="walk"><b>걸어서 둘러보기</b><span>사이트를 직접 걸어 다닙니다. 브릿지 · 동 · 바닷가 어디든. WASD · 마우스 · Shift 뛰기 · V 날기</span></button>
+      <button data-mode="ride"><b>플랫폼 투어</b><span>플랫폼을 타고 연결 브릿지를 따라가며 안을 걸어 다닙니다. 승강기로 브릿지에 올라가 내릴 수 있어요. WASD · E 승강기 · C 시점</span></button>
+      <button data-mode="tour"><b>발표 투어</b><span>카메라가 자동으로 따라가며 동을 하나씩 설명합니다. Space 다음 · ← 이전</span></button>
+    </div>
+    <div class="foot">언제든 <b>M</b> 메뉴 · <b>T</b> 시간 · <b>Q</b> 품질 · <b>F</b> 전체 화면</div>
+  </div>
+    <!-- 휴대폰판 (present/mobile/build.py 가 넣음) — 첫 화면 · 플랫폼 고르기 · 동 고르기 · 게임 화면 단추 · 설정 · 가로 안내
+       세 갈래 = 발표 이야기의 세 장: Station(동 안 보기) · Synapse(플랫폼 타기) · Space(걸어서 체험) — 2026-12-10 사용자 이름 -->
+  <div id="mhome" class="mpage">
+    <header class="mh">
+      <h1 class="t">Makes</h1>
+      <p class="s"></p>
+    </header>
+    <div class="hangs">
+      <div class="rail" aria-hidden="true"></div>
+      <button class="hang" data-m="inside">
+        <svg class="gl" viewBox="0 0 64 40" aria-hidden="true"><path d="M14 31 32 37 50 31 32 25Z"/><path d="M14 20.5 32 26.5 50 20.5 32 14.5Z"/><path d="M14 10 32 16 50 10 32 4Z"/><path class="dash" d="M14 10v21M50 10v21M32 16v21"/></svg>
+        <span class="nm"><b>Station</b><em>동 안 보기</em></span>
+        <span class="ds">동마다 층을 분해하고 도면처럼 잘라 봐요. 내부 모형 페이지가 새 창으로 열려요.</span>
+      </button>
+      <button class="hang main" data-m="ride">
+        <svg class="gl" viewBox="0 0 64 40" aria-hidden="true"><path class="rl" d="M3 7h58"/><path d="M24 7v9M40 7v9"/><rect x="17" y="16" width="30" height="15" rx="1.5"/><path d="M32 16v15M17 23.5h30"/><path class="dash" d="M51 23.5h10"/></svg>
+        <span class="nm"><b>Synapse</b><em>플랫폼 타기</em></span>
+        <span class="ds">플랫폼을 골라 차고지에서 출발해요. 동에 닿으면 도킹 브릿지를 건너 그 안으로 들어가요.</span>
+      </button>
+      <button class="hang" data-m="walk">
+        <svg class="gl" viewBox="0 0 64 40" aria-hidden="true"><path class="dots" d="M5 35C18 35 20 17 34 18S52 9 57 7"/><circle class="me" cx="57.5" cy="7" r="3"/></svg>
+        <span class="nm"><b>Space</b><em>걸어서 체험</em></span>
+        <span class="ds">차고지 앞에서 시작해 마을과 브릿지를 직접 걸어요. 다닌 길은 나만의 지도가 돼요.</span>
+      </button>
+    </div>
+    <footer class="mf">
+      <p class="mb"></p>
+      <details class="cred"><summary>자료 출처</summary>
+        <p>지도 자료 © OpenStreetMap 기여자 (ODbL). 질감과 소품 Poly Haven (CC0). 나무 ez-tree, three.js, three-mesh-bvh, 바다 tidewater (MIT). 그늘 N8AO (CC0). D동 수조 물고기 3D 스캔 (CC BY 4.0, CC0 — 작가 목록은 아래 파일).</p>
+        <a href="credits.txt" target="_blank" rel="noopener">전체 목록 보기</a>
+      </details>
+    </footer>
+  </div>
+
+  <div id="mplat" class="mpage">
+    <header class="ph">
+      <button class="back">돌아가기</button>
+      <div class="pt"><h2>Synapse</h2><p class="q">어떤 플랫폼을 탈까요?</p><p>번호는 내부 모형 페이지의 주거동 번호와 같아요. 고르면 차고지에서 출발해요.</p></div>
+    </header>
+    <div class="strip">
+      <div class="rail" aria-hidden="true"></div>
+      <div class="list"></div>
+    </div>
+  </div>
+
+  <div id="mpick" class="mpage">
+    <header class="ph">
+      <button class="back">돌아가기</button>
+      <div class="pt"><h2>Station</h2><p class="q">어느 동을 볼까요?</p><p>층 분해와 도면처럼 보기가 있는 내부 모형 페이지가 새 창으로 열려요.</p></div>
+    </header>
+    <div class="list"></div>
+  </div>
+
+  <div id="mtouch"></div>
+  <div id="mstick"><i></i></div>
+  <div id="mbtns"></div>
+  <div id="mtop"><button data-a="menu" aria-label="설정"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+  <div id="mfly" aria-hidden="true">날아다니는 중</div>
+  <div id="msheet" role="dialog" aria-label="설정"><div class="pane"></div></div>
+  <button id="mspace-x">지도 닫기</button>
+  <div id="mrot">
+    <svg viewBox="0 0 120 120" width="96" height="96" aria-hidden="true"><rect class="ph" x="38" y="22" width="44" height="76" rx="7"/><circle cx="60" cy="90" r="2.6"/></svg>
+    <p>휴대폰을 가로로 돌려 주세요</p>
+    <button class="keep">세로로 계속 보기</button>
+  </div>
+
+  <script src="m/dmap.js"></script>
+  <script src="m/shim.js"></script>
+  <script type="module" src="m/app.js"></script>
+</body>
+</html>
