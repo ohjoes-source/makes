@@ -1068,7 +1068,6 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
       let hiG = gNow ?? -1e9; if (inside) for (const [ax, az] of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) { const g = field?.at?.(_p.x + ax, _p.z + az); if (g != null && g > hiG) hiG = g; }
       const off = !player.state.fly && ((inM && hiG > ref + 0.1) || (!!st.terrOff && inside && gNow != null && gNow > _p.y + 0.1));
       if (off !== !!st.terrOff) { st.terrOff = off; phys?.setTerrainEnabled?.(!off); } }
-    if (!player.state.onGround && !player.state.fly && !player.state.swim && st.safe && _p.y < st.safe.y - 1.6 && (gNow == null || st.safe.y - gNow > 3)) { player.placeAt(st.safe.x, st.safe.z, st.safe.y + 1.0, player.state.yaw); player.state.vel?.set?.(0, 0, 0); }   // 옥상 · 데크 가장자리에서 떨어지지 않게 (I동 옥상 길 끝에서 15m 떨어졌음 — 2026-12-10)
     if (gNow != null && _p.y < gNow - 6 && !w0.room && !st.terrOff && st.safe) { player.placeAt(st.safe.x, st.safe.z, st.safe.y + 1.0, player.state.yaw); hud?.toast?.("발밑이 비어 있던 자리 — 서 있던 곳으로 되돌림"); }
     const w = w0;
     st.inside = inside && !!w.room && w.room.use !== "테라스";

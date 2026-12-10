@@ -148,6 +148,8 @@ export function createPlayer({ camera, dom, colliders, groundAt, sea, onLock, ph
       const g = groundAt(P.pos.x + dx, P.pos.z + dz);
       if (g == null) { dx = 0; dz = 0; P.vel.x = 0; P.vel.z = 0; }                          // 사이트 밖은 못 감
       else if (g < sea - 1.1 && P.pos.y < sea + 0.6) { P.swim = true; P.vel.set(dx / Math.max(dt, 1e-3), 0, dz / Math.max(dt, 1e-3)); }   // 깊은 물 = 헤엄
+      if (P.onGround && (dx || dz) && physics.rayHit) { const L = Math.hypot(dx, dz), ax = P.pos.x + dx / L * 0.35 + dx, az = P.pos.z + dz / L * 0.35 + dz, h = physics.rayHit(ax, P.pos.y + 0.45, az, 0, -1, 0, 3.05);
+        if (h == null) { const g2 = groundAt(ax, az); if (g2 == null || P.pos.y - g2 > 2.6) { dx = 0; dz = 0; P.vel.x = 0; P.vel.z = 0; } } }   // 옥상 · 데크 가장자리에서 떨어지지 않게 — 발 앞 2.6m 안에 바닥이 없으면 멈춤 (I동 옥상 길 끝에서 15m 떨어졌음, 2026-12-10)
       const dy = P.vel.y * dt;
       const r = physics.move(dx, dy, dz);
       P.pos.copy(physics.foot);
