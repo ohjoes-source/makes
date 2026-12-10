@@ -193,8 +193,8 @@ export async function mountReal(host, opt = {}) {
   const lcar = mkCar(); lcar.position.set(LX, G, CZ); scene.add(lcar); { const l = new THREE.PointLight(0xffe2b8, 1.6, 4.5, 2); l.position.set(-0.3, 1.95, 0); lcar.add(l); }
   { const c2 = mkCar(); c2.position.set(LX, WY, -CZ); scene.add(c2); }
   const cab = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 6).translate(0, 0.5, 0), carFloor); cab.position.set(LX - 0.3, G + 2.37, CZ); scene.add(cab);
-  // ── 마을: 집 = 기단 · 벽 · 창틀 · 유리 · 창대 · 문 · 처마 · 지붕(박공 · 모임 · 평지붕 + 난간벽 · 물탱크 · 옥탑) · 실외기 · 담 — 재질마다 한 메시로 합침. 나무 = ez-tree (MIT) 인스턴스 ──
-  //   (쓸 만한 CC0 집 모델을 못 찾아 — Poly Haven 에는 집이 없고 다른 곳은 로그인 · 라이선스 불명 — 율포 마을의 낮은 집 꼴을 부품으로 지음)
+  // ── 마을: 공간 = 기단 · 벽 · 창틀 · 유리 · 창대 · 문 · 처마 · 지붕(박공 · 모임 · 평지붕 + 난간벽 · 물탱크 · 옥탑) · 실외기 · 담 — 재질마다 한 메시로 합침. 나무 = ez-tree (MIT) 인스턴스 ──
+  //   (쓸 만한 CC0 공간 모델을 못 찾아 — Poly Haven 에는 공간이 없고 다른 곳은 로그인 · 라이선스 불명 — 율포 마을의 낮은 공간 꼴을 부품으로 지음)
   const K = (hex, k) => new THREE.Color(hex).multiplyScalar(k);   // (사진 질감의 평균 밝기를 되돌리는 배율 — 흰 미장 사진이 실제로는 중간 회색)
   const WNS = { normalScale: new THREE.Vector2(0.3, 0.3) };
   const TMAT = { plinth: () => pbr("concrete_wall_008", 2.7, K(0xcfcfca, 1.5)), w0: () => pbr("white_stucco", 1.2, K(0xf6f5f1, 1.1), WNS), w1: () => pbr("white_stucco", 1.2, K(0xf1ead9, 1.08), WNS), w2: () => pbr("white_stucco", 1.2, K(0xe9e3d8, 1.02), WNS), w3: () => pbr("red_brick_03", 1.0, new THREE.Color(1.7, 1.5, 1.42)), w4: () => pbr("white_stucco", 1.2, K(0xe2e9ec, 1.06), WNS), w5: () => pbr("white_stucco", 1.2, K(0xf3efe8, 1.1), WNS),
@@ -236,11 +236,11 @@ export async function mountReal(host, opt = {}) {
   const village = new THREE.Group(); village.name = "마을"; coastG.add(village);
   { const T = town(landH, 77), ok = (x, z) => landH(x, z) > G - 0.5 && landH(x, z) < G + 2.5; for (let i = 0; i < 40; i++) { const x = 26 + T.R() * 40, z = 46 + T.R() * 140; if (ok(x, z)) T.house(x, z, T.R() * 6.28); }
     for (let i = 0; i < 90; i++) { const x = 20 + T.R() * 60, z = (i % 4 ? 1 : -1) * (38 + T.R() * 150); if (ok(x, z)) T.tree(x, z); } T.flush(village); }
-  // ② 내륙 마을 (육지 단면 뒤 — 길 양옆으로 줄지어 선 집 · 가로수 · 뒤쪽 숲)
+  // ② 내륙 마을 (육지 단면 뒤 — 길 양옆으로 줄지어 선 공간 · 가로수 · 뒤쪽 숲)
   { const T = town(landH2, 131); T.spots.push([LX, CZ, 5], [LX, -CZ, 5]);
     for (const sgn of [1, -1]) for (let row = 0; row < 5; row++) for (let x = 27 - T.R() * 7; x > -250; x -= 14 + T.R() * 7) { if (T.R() < 0.1 || [-22, -78, -134].some((q) => Math.abs(x - q) < 9.5)) continue; T.house(x, sgn * (18.5 + row * 19.5) + (T.R() - 0.5) * 4, (sgn > 0 ? Math.PI : 0) + (T.R() - 0.5) * 0.16); }
     for (const sgn of [1, -1]) for (let x = 34; x > -260; x -= 15 + T.R() * 4) { if ([-22, -78, -134].some((q) => Math.abs(x - q) < 5)) continue; T.tree(x, sgn * 9.4, 1, 1.2); }                                                // 가로수
-    for (let i = 0; i < 420; i++) T.tree(36 - T.R() * 330, (i % 2 ? 1 : -1) * (13 + T.R() * 150));                                                                                                                      // 집 사이 · 뒤
+    for (let i = 0; i < 420; i++) T.tree(36 - T.R() * 330, (i % 2 ? 1 : -1) * (13 + T.R() * 150));                                                                                                                      // 공간 사이 · 뒤
     for (let i = 0; i < 260; i++) { const a = T.R(); T.tree(a < 0.5 ? -270 - T.R() * 260 : 30 - T.R() * 560, a < 0.5 ? (T.R() - 0.5) * 520 : (i % 2 ? 1 : -1) * (128 + T.R() * 190), Math.floor(T.R() * 4), 3.2); }   // 언덕 기슭 숲
     { const pole = [], wire = [], B = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z); for (let x = 28; x > -330; x -= 30) { pole.push(new THREE.CylinderGeometry(0.11, 0.15, 9.5, 10).translate(x, G + 4.75, 8.9), B(0.1, 0.1, 1.9, x, G + 8.9, 8.9), B(0.1, 0.1, 1.5, x, G + 8.2, 8.9), new THREE.CylinderGeometry(0.22, 0.22, 0.55, 10).translate(x + 0.25, G + 7.3, 8.9));
         for (const dz of [-0.8, 0, 0.8]) { const n = 6; for (let q = 0; q < n; q++) { const a = q / n, b = (q + 1) / n, sag = (u) => -0.9 * 4 * u * (1 - u), g = new THREE.BoxGeometry(30 / n * 1.002, 0.025, 0.025); g.rotateZ(Math.atan2(sag(b) - sag(a), -30 / n) + Math.PI); wire.push(g.translate(x - 30 * (a + b) / 2, G + 8.95 + (sag(a) + sag(b)) / 2, 8.9 + dz)); } } }
@@ -412,8 +412,8 @@ export async function mountReal(host, opt = {}) {
   function resize() { W = host.clientWidth || 1600; H = host.clientHeight || 900; renderer.setSize(W, H, false); composer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); }
 
   // 자막 = 단계마다 [번호 · 이름] + 한 일(굵게, 낱말 몇 개) + 그 까닭 한 줄 — 사례: BIG 다이어그램(여섯 ~ 여덟 장, 장마다 결정 하나와 그 이유, 가장 적은 낱말, 일반 사람이 읽게)
-  const CAPS = [[0.9, "01 플랫폼", "<b>집</b>이 움직인다.", "레일에 매달려 브릿지 아래를 지난다."], [7.8, "02 평면", "가운데에 <b>코어</b>.", "어느 방에서든 몇 걸음이면 승강기다."],
-    [14.6, "03 코어", "<b>승강기 한 번</b>에 브릿지.", "집에서 걷는 면까지 9.9 m."], [21.6, "04 브릿지", "걷는 길, 그 옆이 <b>시장</b>.", "승강기에서 내리면 보행 영역, 한 걸음 옆이 시장 영역."],
+  const CAPS = [[0.9, "01 플랫폼", "<b>공간</b>이 움직인다.", "레일에 매달려 브릿지 아래를 지난다."], [7.8, "02 평면", "가운데에 <b>코어</b>.", "어느 방에서든 몇 걸음이면 승강기다."],
+    [14.6, "03 코어", "<b>승강기 한 번</b>에 브릿지.", "공간에서 걷는 면까지 9.9 m."], [21.6, "04 브릿지", "걷는 길, 그 옆이 <b>시장</b>.", "승강기에서 내리면 보행 영역, 한 걸음 옆이 시장 영역."],
     [T5 - 0.2, "05 육지", "땅에서도 <b>승강기 한 번</b>.", "브릿지 코어가 땅과 걷는 길을 잇는다."]];   // (발표.json 의 beats 와 같은 글 — 하나를 고치면 같이)
   let caps = null, capK = null, capM = null, capS = null, capOn = null;
   if (!opt.embed) { caps = document.createElement("div"); caps.style.cssText = "position:absolute;left:4.5vw;bottom:7.5vh;max-width:54vw;color:#fff;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;transition:opacity .45s ease;text-shadow:0 1px 14px rgba(0,0,0,.55);pointer-events:none";

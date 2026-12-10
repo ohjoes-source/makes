@@ -1,5 +1,5 @@
 // 설명 애니메이션을 발표 세계 안에서 (2026-12-07 사용자: 따로 만든 스튜디오 장면 말고, 기획된 것을 우리가 만든 3D 환경에서 동일하게).
-//   기획서 = projects/율포리/발표/설명애니메이션_기획서.md — 다섯 숏:
+//   기획서 = 발표/설명애니메이션_기획서.md — 다섯 숏:
 //     01 플랫폼(레일에 매달려 들어옴) → 02 평면(가운데에 코어) → 03 코어(승강기 한 번에 브릿지) → 04 브릿지 단면(걷는 길 · 그 옆 시장) → 05 육지(땅에서도 승강기 한 번)
 //   세계의 약속을 지킴: 자르는 면(clipping plane) · 빛 추가 없음 (모든 재질 셰이더가 다시 만들어짐).
 //     · 단면 = 카메라 근평면으로 자름 + 건축 재질의 뒷면(잘린 속)을 짙게 채움 (env.U.uCutFill — materials.js archMaterial 끝)
@@ -47,7 +47,7 @@ export function createSystemScene({ scene, camera, renderer, path, field, hm, SE
     top.sort((a, b) => a[0] - b[0]); log("설명 장면 바다 자리 후보", top.slice(0, 5).map((q) => `s ${q[1]} m ${q[2]} 점수 ${q[0].toFixed(1)} 막힘 ${q[3]}`).join(" / "));
     return best;
   }
-  function findLand() {                                                          // 땅에 선 코어 승강기 — 양쪽에 상판(시장 · 열린 보행)이 있는 모듈 · 단면선 위에 집이 없고 땅이 평평한 곳
+  function findLand() {                                                          // 땅에 선 코어 승강기 — 양쪽에 상판(시장 · 열린 보행)이 있는 모듈 · 단면선 위에 공간이 없고 땅이 평평한 곳
     let best = null; const top = [];
     for (const s of elev.shafts || []) {
       const rise = s.walk - s.g; if (rise < 7.5 || rise > 24) continue;

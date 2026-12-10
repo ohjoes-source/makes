@@ -1,8 +1,8 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>율포리 내부 모형</title>
-<meta name="claude:search" content="율포리 설계의 동 내부 모형을 층과 단면으로 잘라 보는 3D 보기 페이지. 동 단추로 동을 고르고, 맨 위 단추로 휴대폰용 발표 세계(Synapse 플랫폼 타기 · Space 걸어서 체험)로 간다.">
+<title>Makes 내부 모형</title>
+<meta name="claude:search" content="Makes 설계의 동 내부 모형을 층과 단면으로 잘라 보는 3D 보기 페이지. 동 단추로 동을 고르고, 맨 위 단추로 휴대폰용 발표 세계(Synapse 플랫폼 타기 · Space 걸어서 체험)로 간다.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -1371,7 +1371,7 @@ const TOURS = {
     { dur: 22, pts: [[23.15, 2.85, -1.4], [23.15, 2.85, -2.5], [22.7, 2.85, -2.8], [19.34, 5.47, -2.8], [18.3, 5.47, -2.8], [14.8, 8.09, -2.8], [11.3, 10.71, -2.8], [10.7, 10.71, -2.7]],
       look: [[6.4, 9.6, [18.9, 6.6, 1.4]], [18.2, 23, [12.6, 12.0, 3.4]]], cap: [[0, '하늘 계단', '거실의 벽을 따라 떠오르는 계단'], [6, '책 다락 참', '3층에서 계단이 한 번 끊기고 옆으로 책 다락이 이어집니다'], [11.5, '붉은 틈', '유닛 사이 벽을 뚫은 좁은 틈 · 꼭대기는 천창']] },
     { dur: 13, pts: [[16.9, 13.33, 1.75], [14.4, 13.33, 1.6], [11.2, 13.33, 1.35], [9.2, 13.33, 0.5], [7.0, 13.33, 0.35], [5.0, 13.33, 0.1], [3.9, 13.33, -0.6]],
-      look: [[0, 3.5, [8, 14.2, -0.8]], [4, 7.5, [6, 14.1, -2.2]], [9, 14, [1.5, 13.9, 9]]], cap: [[0, '옥상정원', '붉은 코어를 끝까지 오르면 지붕 전체가 함께 쓰는 마당'], [6.5, '텃밭 · 평상 · 파라솔', '도킹한 집에서 내리면 가장 먼저 만나는 자리입니다']] }] },
+      look: [[0, 3.5, [8, 14.2, -0.8]], [4, 7.5, [6, 14.1, -2.2]], [9, 14, [1.5, 13.9, 9]]], cap: [[0, '옥상정원', '붉은 코어를 끝까지 오르면 지붕 전체가 함께 쓰는 마당'], [6.5, '텃밭 · 평상 · 파라솔', '도킹한 공간에서 내리면 가장 먼저 만나는 자리입니다']] }] },
 };
 const tourEl = { fade: null, cap: null };
 const tourGroup = new THREE.Group(); tourGroup.visible = false; scene.add(tourGroup);
@@ -2007,7 +2007,7 @@ window.addEventListener('message', e => {
 });
 window.addEventListener('keydown', e => { if (realOv && e.key === 'Escape') { e.stopPropagation(); realClose(); } }, true);
 
-// ════════ 외부보기 = 실사 마을 (web-exterior-render 로 지은 율포리 — 지금 보는 동 앞에서 시작) ════════
+// ════════ 외부보기 = 실사 마을 (web-exterior-render 로 지은 Makes — 지금 보는 동 앞에서 시작) ════════
 let extOv = null;
 function extClose() { if (!extOv) return; extOv.remove(); extOv = null; window.focus(); render(); }
 async function extOpen() {

@@ -98,7 +98,7 @@ export function createSettings({ water, env, post, rain, hud, quality, setQualit
     if (w.fog > 1.5) env.U.uFogColor.value.lerp(new THREE.Color(0.3, 0.33, 0.36).multiplyScalar((0.7 + 0.6 * w.sun) * (p.night ? 0.12 : 1)), 0.75);   // 밤이면 잿빛 안개도 어둡게
     applyPost();
     rain.set(w.rain); env.U.uWet.value = w.rain ? 1 : S.weather === "overcast" ? 0.25 : 0;
-    // 비 · 뇌우: 낮에도 집 · 가게 창에 불 (어두운 날 켜 둔 불 — uLamp, 밤이면 그대로 1) · 렌즈에 빗방울 · 불빛 번짐 조금
+    // 비 · 뇌우: 낮에도 공간 · 가게 창에 불 (어두운 날 켜 둔 불 — uLamp, 밤이면 그대로 1) · 렌즈에 빗방울 · 불빛 번짐 조금
     env.state.gloom = w.rain ? (w.lightning ? 0.5 : 0.38) : 0; env.U.uLamp.value = Math.max(env.U.uNight.value, env.state.gloom);
     post.opts.rainDrops = w.rain ? (w.lightning ? 0.5 : 0.34) : 0; post.opts.bloom = S.bloom * (w.rain ? 1.35 : 1);
     if (w.lightning) env.U.uFogColor.value.multiplyScalar(0.7);                 // 뇌우: 더 어둡게

@@ -71,7 +71,7 @@ export function createSpaceMap({ getMap, names = {} }) {
     const side = box.querySelector(".side");
     const nV = V.length, best = V[0], secs = pts.length ? (lastT - (t0 ?? lastT)) : 0;
     side.innerHTML = `<div class="k">MY SPACE</div><h1>당신의 Space</h1>
-      <div>${pts.length > 3 ? "당신이 지나온 길과 머문 곳으로 그린 율포리입니다." : "아직 걸은 길이 거의 없습니다 — 걷거나 주거동을 타고 Station 을 들러 보세요."}</div>
+      <div>${pts.length > 3 ? "당신이 지나온 길과 머문 곳으로 그린 Makes입니다." : "아직 걸은 길이 거의 없습니다 — 걷거나 주거동을 타고 Station 을 들러 보세요."}</div>
       <div class="st"><b>${(dist / 1000).toFixed(2)}</b>km 지나옴 &nbsp; <b>${nV}</b>곳 머묾 &nbsp; <b>${fmtT(secs)}</b><br>${best ? `가장 오래 머문 곳 — <b style="font-size:15px">${names[best[0]] || best[0]}</b> (${fmtT(best[1])})` : ""}${bought.length ? `<br>시장에서 산 것 — ${bought.slice(-4).join(" · ")}${bought.length > 4 ? ` 외 ${bought.length - 4}` : ""}` : ""}</div>
       <div class="q">어떤 순서로 움직이고 어디에 머무는지에 따라, 같은 마을도 저마다 다른 공간으로 기억된다.</div>
       <div class="x">N · Esc · 클릭 — 닫기</div>`;

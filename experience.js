@@ -52,7 +52,7 @@ function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(
     dongIn.pin?.(d); if (dongIn.dongs.includes(d)) await Promise.race([dongIn.enter(d).catch(() => null), wait(6000)]);   /* (못 들어가도 6초 뒤 그대로 걸음) */
     const pts = (dongIn.climbRoute?.(d) || []).map((p) => p.clone());
     if (!pts.length) pts.push(w[w.length - 1].clone());
-    // (2026-12-10 사용자: 플랫폼 옆 문으로 들어가게) 3층 문 밖 캐노피 → 플랫폼 오른쪽 문(문턱 = 캐노피 높이) → 문턱 → 집 안. 문이 없는 플랫폼이면 예전처럼 도킹 길 · 승강기
+    // (2026-12-10 사용자: 플랫폼 옆 문으로 들어가게) 3층 문 밖 캐노피 → 플랫폼 오른쪽 문(문턱 = 캐노피 높이) → 문턱 → 공간 안. 문이 없는 플랫폼이면 예전처럼 도킹 길 · 승강기
     const dr = house.userData.door; R.door = !!dr;
     if (dr) { const out = L(dr.x, dr.y, dr.zo + 2.4), a = pts[pts.length - 1], n = Math.max(1, Math.round(a.distanceTo(out) / 1.5));
       for (let i = 1; i < n; i++) { const p = a.clone().lerp(out, i / n), f = player.floorBelow?.(p.x, Math.max(a.y, out.y) + 2.5, p.z, 6); if (f != null && Number.isFinite(f)) p.y = f; pts.push(p); }
@@ -74,10 +74,10 @@ function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(
       if (k > 0.55 && k < 0.6) say(R.door ? "캐노피로 나가 플랫폼 문으로" : "캐노피로 나가 도킹 브릿지를 건너 플랫폼으로"); if (k > 0.88) say("");
       if (k >= 1) { if (R.door) { R.ph = "door"; R.t = 0; R.p0 = P.clone(); R.t0 = T.clone(); fade.style.opacity = "1"; sound?.play?.("step_wood", 0.5); } else { R.ph = "down"; R.t = 0; plat.setLift({ y: 9, low: 0, top: 1 }); } } }
     else if (R.ph === "door") { P.copy(R.p0); T.copy(R.t0); if (t > 0.36) { const ee = tour.houseEnds?.()?.e || 1; R.p0 = R.inPt.clone(); R.p0.y += R.eye ?? 1.6; R.t0 = L(ee * 6.5, R.p0.clone().applyMatrix4(_inv.copy(house.matrixWorld).invert()).y - 0.1, -0.6); R.ph = "inside"; R.t = 0; fade.style.opacity = "0"; } }
-    else if (R.ph === "inside") {   // 집 안: 잠깐 둘러보다 (창 쪽으로 고개) → 플랫폼이 천천히 떠남 — 카메라는 그 자리에서 이어짐 (tour.departInside(pose))
+    else if (R.ph === "inside") {   // 공간 안: 잠깐 둘러보다 (창 쪽으로 고개) → 플랫폼이 천천히 떠남 — 카메라는 그 자리에서 이어짐 (tour.departInside(pose))
       P.copy(R.p0); T.copy(R.t0);
       if (t > 0.3 && t < 0.4) say("플랫폼 안 — 이제 천천히 출발합니다"); if (t >= 2.2) { R.ph = "go"; camera.position.copy(P); camera.lookAt(T); departPose(); } }
-    else if (R.ph === "down") { const tf = Math.max(0, 5.6 - t), rise = sm(2.5, 4.5, tf); if (tf < 4.45 && 5.6 - t1 >= 4.45) sound?.ding?.();   // 체험하기의 승강기 구간을 거꾸로 (발판 → 승강기 → 내려감 → 집 안으로)
+    else if (R.ph === "down") { const tf = Math.max(0, 5.6 - t), rise = sm(2.5, 4.5, tf); if (tf < 4.45 && 5.6 - t1 >= 4.45) sound?.ding?.();   // 체험하기의 승강기 구간을 거꾸로 (발판 → 승강기 → 내려감 → 공간 안으로)
       plat.setLift({ y: rise * 9, low: sm(0.2, 1.0, tf) * (1 - sm(2.05, 2.6, tf)), top: sm(4.4, 5.0, tf) });
       const inn = sm(0.15, 2.1, tf), out = sm(4.7, 5.6, tf), x = -4.6 + 3.8 * inn - 1.4 * out, y = -5.9 + 9 * rise; P.copy(L(x, y, 0)); const an = Math.PI * sm(2.1, 3.5, tf); T.copy(L(x + Math.cos(an) * 4, y - 0.05, Math.sin(an) * 4));
       if (t > 1.2 && t < 1.3) say("승강기로 플랫폼 안으로"); if (tf <= 0) { R.ph = "go"; R.t = 0; say(""); depart(); } }

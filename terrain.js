@@ -483,8 +483,8 @@ export function buildTerrain(renderer, { ground, contacts, rect, sea, size = 204
     // 동 영역(계획한 대지) = 광장 포장: 도로 칸 빼고 영역 전체. 줄 방향 = 영역의 가장 긴 변
     // (2026-11-26 사용자: 바닥이 아닌 부분 — 비탈 · 언덕 · 둑 — 까지 포장하면 안 됨) → **평평한 칸만**: 둘레 ±1.8m 안 높이 차가 0.22m(경사 6%) 안인 곳.
     //   영역 밖으로는 그 평평한 바닥이 같은 높이로 이어지는 곳만(칸 사이 5cm 안 · 처음 높이에서 0.35m 안) grow(m) 까지. 비탈은 풀 그대로.
-    // 집 둘레 마당 · 집 사이 골목 = 시멘트 포장 (2026-11-29 마을 실사화 — 예전엔 집 벽까지 풀밭이라 마을이 풀밭에 상자를 놓은 것처럼 보였음):
-    //   bh = 마을 건물만 위에서 구운 높이(같은 칸 · 같은 범위). 건물 칸 = 땅보다 1.5m 높음 → 둘레 near(m) 띠 + 두 집 사이 gap(m) 보다 좁은 틈(닫기 연산).
+    // 공간 둘레 마당 · 공간 사이 골목 = 시멘트 포장 (2026-11-29 마을 실사화 — 예전엔 공간 벽까지 풀밭이라 마을이 풀밭에 상자를 놓은 것처럼 보였음):
+    //   bh = 마을 건물만 위에서 구운 높이(같은 칸 · 같은 범위). 건물 칸 = 땅보다 1.5m 높음 → 둘레 near(m) 띠 + 두 공간 사이 gap(m) 보다 좁은 틈(닫기 연산).
     //   길 · 보도 · 논밭 · 광장 · 주차장 · 모래 · 물가 · 비탈(2칸 사이 0.6m 넘게)은 뺌. fTex a = 128(시멘트) · g = 줄눈 방향(가까운 건물 벽), cTex a → 100 (풀 · 덤불 없음)
     paintYards(bh, { near = 2.2, gap = 7.0, seaY = -1e9, bright = null, far = 17, skip = null } = {}) {
       if (!bh || bh.length !== N) return 0;
@@ -502,8 +502,8 @@ export function buildTerrain(renderer, { ground, contacts, rect, sea, size = 204
       // (2026-12-09 사용자: 잔디 위 작은 상자 둘레에 이상한 바닥) — 폭 3m 안 되는 작은 상자(굴뚝 · 창고)는 마당을 안 깖: 열기 연산으로 큰 건물만
       const Bi = new Uint8Array(N); for (let k = 0; k < N; k++) Bi[k] = B[k] ? 0 : 1; const Ebig = boxAny(Bi, 2); for (let k = 0; k < N; k++) Ebig[k] = Ebig[k] ? 0 : 1; const BB = boxAny(Ebig, 2);
       const D1 = boxAny(BB, r1), dil = boxAny(BB, rc), inv = new Uint8Array(N); for (let k = 0; k < N; k++) inv[k] = dil[k] ? 0 : 1;
-      const D2 = bright ? boxAny(BB, Math.round(far / px)) : null;                   // 위성사진에서 밝은 바닥(시멘트 · 마당 흙)인 곳은 집에서 far(m) 까지 (2026-12-09 로드뷰: 집 사이는 거의 다 시멘트)
-      const er = boxAny(inv, rc);                                             // 닫기 = 넓힌 뒤 좁힘 → 집 사이 좁은 틈이 메워짐
+      const D2 = bright ? boxAny(BB, Math.round(far / px)) : null;                   // 위성사진에서 밝은 바닥(시멘트 · 마당 흙)인 곳은 공간에서 far(m) 까지 (2026-12-09 로드뷰: 공간 사이는 거의 다 시멘트)
+      const er = boxAny(inv, rc);                                             // 닫기 = 넓힌 뒤 좁힘 → 공간 사이 좁은 틈이 메워짐
       // 줄눈 방향: 가까운 건물 덩어리의 가장자리 기울기 (건물 칸 경계에서 가장 가까운 축 방향 — 거칠게 0 / 90°)
       let n = 0;
       for (let k = 0; k < N; k++) if (B[k] && c8[k * 4 + 3] > 127 && c8[k * 4] < 90) c8[k * 4 + 3] = 100;   // 건물 자리(지붕 처마 밑 포함)에도 풀 없음 — 벽 밑으로 풀 포기가 삐져나왔음
@@ -514,7 +514,7 @@ export function buildTerrain(renderer, { ground, contacts, rect, sea, size = 204
         if (Hf[k] < seaY + 0.6) continue;
         if (skip && skip(R.x0 + (i + 0.5) * px, R.z0 + (j + 0.5) * px)) continue;             // (2026-12-09 사용자: 차고지 둘레 잔디에 이상한 바닥 — 그 자리는 잔디)
         const h = Hf[k]; if (Math.abs(Hf[k + 2] - h) > 0.6 || Math.abs(Hf[k - 2] - h) > 0.6 || Math.abs(Hf[k + 2 * size] - h) > 0.6 || Math.abs(Hf[k - 2 * size] - h) > 0.6) continue;   // 비탈
-        if (!D1[k] && i > 7 && j > 7 && i < size - 8 && j < size - 8 && Math.max(Math.abs(Hf[k + 7] - Hf[k - 7]), Math.abs(Hf[k + 7 * size] - Hf[k - 7 * size]), Math.abs(Hf[k + 5 * size + 5] - Hf[k - 5 * size - 5]), Math.abs(Hf[k + 5 * size - 5] - Hf[k - 5 * size + 5])) > 0.75) continue;   // 집에서 떨어진 비탈 (계단식 땅의 평평한 줄만 칠해져 줄무늬가 됐음)
+        if (!D1[k] && i > 7 && j > 7 && i < size - 8 && j < size - 8 && Math.max(Math.abs(Hf[k + 7] - Hf[k - 7]), Math.abs(Hf[k + 7 * size] - Hf[k - 7 * size]), Math.abs(Hf[k + 5 * size + 5] - Hf[k - 5 * size - 5]), Math.abs(Hf[k + 5 * size - 5] - Hf[k - 5 * size + 5])) > 0.75) continue;   // 공간에서 떨어진 비탈 (계단식 땅의 평평한 줄만 칠해져 줄무늬가 됐음)
         f8[k * 4 + 3] = 128; f8[k * 4 + 1] = 0; if (c8[k * 4 + 3] > 127) c8[k * 4 + 3] = 100; n++;
       }
       fTex.needsUpdate = true; cTex.needsUpdate = true; return n;

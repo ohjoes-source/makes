@@ -6,13 +6,13 @@
 | three-mesh-bvh | https://github.com/gkjohnson/three-mesh-bvh · MIT | `dashboard/vendor/three-mesh-bvh/` | `web/player.js` 걷기 부딪힘 (캡슐 shapecast — 예제 characterMovement 방법) |
 | ez-tree 1.1.0 | https://github.com/dgreenheck/ez-tree · MIT (Daniel Greenheck) · npm `@dgreenheck/ez-tree` | `dashboard/vendor/ez-tree/ez-tree.es.js` (+ LICENSE, 껍질 · 잎 그림이 들어 있음) | `web/vegetation.js` 나무 5종 |
 | ez-tree 데모 자산 (grass.glb · rock · flower) | 같은 저장소 `src/app/public` · MIT | `web/assets/eztree/` (+ LICENSE) | `web/vegetation.js` 풀 (바위 · 꽃은 Draco 압축이라 아직 안 씀) |
-| Poly Haven 질감 12종 (1k 색 · 법선 · AO/거칠기) | https://polyhaven.com · CC0 | `web/assets/textures/` (CREDITS.md 에 목록 · 작가) | `web/terrain.js` 땅 · `web/buildings.js` 집 |
+| Poly Haven 질감 12종 (1k 색 · 법선 · AO/거칠기) | https://polyhaven.com · CC0 | `web/assets/textures/` (CREDITS.md 에 목록 · 작가) | `web/terrain.js` 땅 · `web/buildings.js` 공간 |
 | tidewater | https://github.com/dgreenheck/tidewater · MIT | 가져온 코드 없음 (WebGPU · WGSL 자체 엔진) | 생각만 참고 (바다 분산 · 공기 원근 · 해안 거품) |
 | Rapier 0.21 (@dimforge/rapier3d-compat) | https://github.com/dimforge/rapier.js · Apache-2.0 | `dashboard/vendor/rapier3d-compat/rapier.mjs` (+ LICENSE, wasm 을 품은 ES 모듈) | `web/physics.js` 걷기 — 캐릭터 컨트롤러(계단 · 턱 자동 오르기 · 비탈 붙기 · 미끄러짐), 지형 높이장 + 삼각형 |
 | N8AO 2.1.0 | https://github.com/N8python/n8ao · CC0-1.0 | `dashboard/vendor/n8ao/N8AO.js` (+ LICENSE, 가져오기 경로 두 줄만 고침 — README) | `web/post.js` 그늘 (반 해상도 · 그늘만 받아 합성에 곱함) |
 | three.js r170 CSM (계단식 그림자) | three.js examples/jsm/csm · MIT | `dashboard/vendor/three/examples/jsm/csm/` (CSM · CSMShader · CSMFrustum) | `web/env.js` 그림자 3칸 (26m · 130m · 끝) |
 | Noto Serif KR | Google · Adobe · SIL OFL 1.1 | `web/assets/fonts/NotoSerifKR-sub.woff` (KS X 1001 한글 2,350자만 — README) | `web/story.js` 시작 이야기 글 |
-| 시작 이야기 그림 | 사용자 중간마감(설계스튜디오 문훈, G2026050) 그림 — 자본 · 여행 콜라주 · 골목 3장만 | `projects/율포리/발표/카드/` (줄여 복사 — 출처.md, 안 쓰는 것은 안씀/) | `web/story.js` 카드 |
+| 시작 이야기 그림 | 사용자 중간마감(설계스튜디오 문훈, G2026050) 그림 — 자본 · 여행 콜라주 · 골목 3장만 | `발표/카드/` (줄여 복사 — 출처.md, 안 쓰는 것은 안씀/) | `web/story.js` 카드 |
 | rough.js 4.6.6 | https://github.com/rough-stuff/rough · MIT (Preet Shihn) | `dashboard/vendor/roughjs/rough.esm.js` | `web/story.js` 점 · 선 · 면 손그림 (바탕 지도는 `web/sketchmap.js` 가 사이트 지형으로 직접 그림) |
 | Poly Haven 질감 4종 더 (preconcrete_wall_001 · painted_concrete · metal_plate · square_concrete_pavers) | polyhaven.com · CC0 | `web/assets/textures/` (CREDITS.md) | `web/materials.js` 브릿지 · 동 · 주거동 실사 재질 (색은 실제 재료 색, 질감은 밝기 · 노멀 · 거칠기만) |
 | 브이월드 위성영상 (WMTS Satellite) | 국토교통부 공간정보 오픈플랫폼 · 출처 표기 · '불러와 보여 주기' 쓰임만 확인 | 저장 안 함 — `present/server.py` `/api/tile/sat` 이 그때그때 받아 메모리에만 | `web/geo.js` 사이트 지형 색 · 바깥 지형 · 마을 지붕 색, 화면 오른쪽 아래 출처 |
@@ -41,7 +41,7 @@
 
 - ~~`web/tw/` tidewater 어선 생성 코드~~ — 2026-11-26 밤 뺌 (사용자: 어선은 디테일하게 필요 없음 · 척당 4.6만 꼭짓점이 그림자까지 FPS 를 깎음). 지금 어선은 예전 절차 모형.
 - `web/assets/debris/` — tidewater 가 쓰던 Poly Haven 실측 스캔 (Dead Quiver Trunk · Branch 01 · 02 · Lambis Shell), CC0. 원 크레딧 `assets/debris/CREDITS.md`.
-- `projects/율포리/발표/실사/` — 사용자 중간마감 PDF 의 장소 사진 (카카오 로드뷰 화면 캡처 — 사용자 자료, 발표용).
+- `발표/실사/` — 사용자 중간마감 PDF 의 장소 사진 (카카오 로드뷰 화면 캡처 — 사용자 자료, 발표용).
 
 ## 2026-11-26 밤 12차 (참고만 — 가져온 코드 없음)
 
@@ -57,7 +57,7 @@
 - `web/assets/people/` m30 · w20 · w60 · m60 .glb · `web/assets/cars/` sedan · suv · truck (.glb · _map.jpg · _mask.png): Google Flow 그림 → Tripo H2.5 (무료 크레딧 — **공개 · 비상업**, 학교 발표용으로만), 사람 뼈대 무게 = Adobe Mixamo, 동작 = Microsoft Rocketbox(MIT). 읽는 곳 `web/life.js` · `web/cars.js`.
 
 ## 2026-12-09 D동 수직 아쿠아리움 (물고기 · 산호 스캔)
-- `projects/율포리/print/도면/내부계획/보기/aq/` (목록 원본 = 그 폴더 CREDITS.txt) — Objaverse 1.0(Sketchfab 공개 자료)의 3D 스캔을 크기를 줄이고 질감을 다시 구움. 라이선스는 자료집 기록 기준.
+- `print/도면/내부계획/보기/aq/` (목록 원본 = 그 폴더 CREDITS.txt) — Objaverse 1.0(Sketchfab 공개 자료)의 3D 스캔을 크기를 줄이고 질감을 다시 구움. 라이선스는 자료집 기록 기준.
 - **CC BY 4.0 (저작자 표기)**: ffishAsia and floraZia (Yuichi Kano) — Spotline Sardine · Chub Mackerel · Stripey · Striped Boarfish · Barred Knifejaw · Red Seabream · Red Naped Wrasse · Steephead Parrotfish · Valentin's Sharpnose Puffer · Greater Amberjack · Luna Lionfish · Japanese Eagle Ray / DigitalLife3D — Juvenile Green Sea Turtle / VapTor — Clown Fish / RISD Nature Lab — Coral · Rose Brain Coral · Staghorn coral / CaptainObvious — Pavona Coral · Coral head / Blaret — Claret Tall Seaweed
 - **CC0**: Digital Atlas of Ancient Life — Montastrea cavernosa (PRI 13355) / Smithsonian Institution — Corallium sp.
 - 화면 코드 `web/aquarium.js` = 보기 화면의 aquarium.js 를 옮김. 화면 오른쪽 아래 출처 줄에도 저작자를 적음.

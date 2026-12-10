@@ -13997,7 +13997,7 @@
   }
  },
  "palette": {
-  "concept": "가족의 유토피아 — 목욕탕 · 식당 · 집: 흰 목욕탕 타일 블록 사이에 테라코타 타일 블록",
+  "concept": "가족의 유토피아 — 목욕탕 · 식당 · 공간: 흰 목욕탕 타일 블록 사이에 테라코타 타일 블록",
   "accent": "concrete_rose",
   "base": "tile_bath_white",
   "shell": "concrete_exposed"

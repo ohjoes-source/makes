@@ -1,8 +1,8 @@
-// 발표 화면 — 주변 건물을 실제 마을 집처럼 다시 짓기.
+// 발표 화면 — 주변 건물을 실제 마을 공간처럼 다시 짓기.
 //   사이트의 '3D_ps_건물'은 대부분 바닥 사각형을 올린 상자(701개, 높이 중간값 4m — 바닷가 낮은 마을).
 //   상자마다: 벽(기초 1.6m 땅속까지) + 층 · 창 · 문(도로 · 보도 쪽 긴 벽) + 지붕
-//     작은 집 = 박공 · 모임 골강판 지붕(파랑 · 청록 · 빨강 · 초록 · 회색) · 처마 0.35m
-//     큰 집 · 3층 이상 = 평지붕 + 난간벽 · 초록 방수 칠 · 옥상 물탱크 · 계단실
+//     작은 공간 = 박공 · 모임 골강판 지붕(파랑 · 청록 · 빨강 · 초록 · 회색) · 처마 0.35m
+//     큰 공간 · 3층 이상 = 평지붕 + 난간벽 · 초록 방수 칠 · 옥상 물탱크 · 계단실
 //   상자가 아닌 것(꺾인 · 층진 건물)은 모양 그대로 두고 같은 외벽 재질(월드 좌표 창 줄)로.
 //   재질 = Poly Haven 사진 질감 배열(벽돌 · 흰 미장 · 베이지 미장 · 타일 · 골강판 · 콘크리트) + 창 · 문 · 창틀은 셰이더로.
 import * as THREE from "three";
@@ -41,13 +41,13 @@ const nearPoly2 = (P, x, y, d) => { if (inPoly2(P, x, y)) return true; for (let 
 const inPoly2 = (P, x, y) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
 export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], named = [], streetAt = null, skip = null, under = null, overTop = null, underRay = null, bldTop = null, paint = null, posts = [] } = {}) {
   let nSide = 0, nLift = 0, nBlank = 0, nMoved = 0, nPostSkip = 0;
-  // 기둥(브릿지 코어 · 동 기둥 — [x, z, 반지름])에 걸린 집은 기둥 밖으로 옮김 (2026-12-10 사용자: 집이 기둥에 걸림 — 옮겨서 안 걸리게). 상자 집만 옮기고 꺾인 건물은 뺌
+  // 기둥(브릿지 코어 · 동 기둥 — [x, z, 반지름])에 걸린 공간은 기둥 밖으로 옮김 (2026-12-10 사용자: 공간이 기둥에 걸림 — 옮겨서 안 걸리게). 상자 공간만 옮기고 꺾인 건물은 뺌
   const PAD = 0.5, segD = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1e-9, k = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)); return Math.hypot(px - ax - dx * k, pz - az - dz * k); };
   const hullOf = (pts) => { const P = [...new Map(pts.map((q) => [`${q[0].toFixed(2)},${q[2].toFixed(2)}`, [q[0], q[2]]])).values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]); if (P.length < 3) return P; const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const lo = [], up = []; for (const q of P) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); } for (const q of [...P].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); } return lo.slice(0, -1).concat(up.slice(0, -1)); };
   const clash = (H, ox, oz) => { for (const [px, pz, pr] of posts) { const x = px - ox, z = pz - oz; let ins = false, d = 1e9; for (let i = 0, j = H.length - 1; i < H.length; j = i++) { const [xi, zi] = H[i], [xj, zj] = H[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins; d = Math.min(d, segD(x, z, xi, zi, xj, zj)); } if (ins || d < pr + PAD) return [px, pz]; } return null; };
   const out = { pos: [], nor: [], uv: [], info: [], extra: [], col: [] }, ac = [], det = { win: [], canopy: [], balc: [], pipe: [], rail: [], fence: [], sign: [], prop: [], roofFix: [], wall: [], nbox: [] };
   const floorsOK = (H) => H >= 5 && H < 14;                            // 꺾인 가게 건물 간판 = 2 ~ 4층
-  const foots = [], fenceCand = [];                                    // 담장 후보는 모든 집 자리를 안 뒤에 이웃 집 · 길과 겹치는지 보고 놓음
+  const foots = [], fenceCand = [];                                    // 담장 후보는 모든 공간 자리를 안 뒤에 이웃 공간 · 길과 겹치는지 보고 놓음
   // 지붕 색 (2026-12-06): 위성사진 색은 대부분 잿빛 · 청록 기라 그대로 쓰면 온 마을이 회색 평지붕으로 보였음 → 사진에서 빛깔이 뚜렷할 때만 그 색, 아니면 고른 색을 사진 밝기로 조금만 물들임
   const roofPick = (oc, fb) => { if (!oc) return fb; const mx = Math.max(oc[0], oc[1], oc[2]), mn = Math.min(oc[0], oc[1], oc[2]), sat = mx > 1e-4 ? (mx - mn) / mx : 0;
     if (sat > 0.3 && !(oc[1] > oc[0] && oc[2] > oc[0] * 1.05)) return oc; const l = (oc[0] + oc[1] + oc[2]) / 3, k = 0.85 + 0.3 * Math.min(1, Math.max(0, (l - 0.15) / 0.5)); return fb.map((v) => Math.min(1, v * k)); };
@@ -94,7 +94,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
         if (groundAt) { let gHi = -1e9; for (let i = 0; i < 4; i++) { const a = bot[i], b = bot[(i + 1) % 4], dx = b[0] - a[0], dz = b[2] - a[2], l = Math.hypot(dx, dz) || 1, nx = dz / l, nz = -dx / l;
             for (const t of [0.1, 0.5, 0.9]) for (const o of [0.8, 2.5]) { const g = groundAt(a[0] + dx * t + nx * o, a[2] + dz * t + nz * o); if (g != null && g > gHi && !(bldTop && bldTop(a[0] + dx * t + nx * o, a[2] + dz * t + nz * o) > g + 1.5)) gHi = g; } }   // (벽 바로 앞 0.8m + 길 쪽 2.5m — 건물 밑 땅은 원래 높이로 묶여 있어 바로 앞만 보면 낮게 나옴 · 옆 건물 자리는 뺌)
           const need = Math.max(0, Math.min(gHi - y0, 3)); lift = Math.min(need, Math.max(0, Hgt - 2.6));
-          // 낮은 집(한 층)은 줄일 높이가 없음 → 모자란 만큼은 지붕째 올림 (2026-12-03 재검사: 벽 30면이 땅보다 0.4 ~ 1.8m 낮은 바닥 그대로였음). 위에 구조물이 있으면 안 올림
+          // 낮은 공간(한 층)은 줄일 높이가 없음 → 모자란 만큼은 지붕째 올림 (2026-12-03 재검사: 벽 30면이 땅보다 0.4 ~ 1.8m 낮은 바닥 그대로였음). 위에 구조물이 있으면 안 올림
           let up = need - lift; if (up > 0.15 && under) { let u = 1000; for (const q of bot) u = Math.min(u, under(q[0], q[2])); u = Math.min(u, under((bot[0][0] + bot[2][0]) / 2, (bot[0][2] + bot[2][2]) / 2)); if (u < y1 + up + 1.2) up = 0; }
           if (up > 0.15) { y1 += up; Hgt += up; lift += up; } 
           if (lift < 0.15) lift = 0; else { y0 += lift; Hgt -= lift; nLift++; } }
@@ -105,7 +105,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
           for (let t = 0.1; t <= 0.9001; t += 0.1) if (bldTop(a.x + dx * t + nx * 0.8, a.z + dz * t + nz * 0.8) > y0 + 2.2 || bldTop(a.x + dx * t + nx * 1.6, a.z + dz * t + nz * 1.6) > y0 + 2.2) hit++; return hit >= 3; });   // (9곳 중 4곳 넘게 — 2026-12-03 재검사: 세 곳만 볼 때 반쯤 가린 벽 60여 면에 창이 남았음)
         nBlank += blank.filter(Boolean).length;
         const longI = L[0] + L[2] >= L[1] + L[3] ? 0 : 1;
-        // 브릿지 · 도킹 밑 (2026-11-29 사용자: 도킹 계단이 마을 집 옥상을 뚫음 — 그 건물 옥상을 고침): under = 위에 걸친 구조물 밑면 높이 (bakeUnder).
+        // 브릿지 · 도킹 밑 (2026-11-29 사용자: 도킹 계단이 마을 공간 옥상을 뚫음 — 그 건물 옥상을 고침): under = 위에 걸친 구조물 밑면 높이 (bakeUnder).
         //   지붕 위 0.45m 안까지 내려온 밑면이 있으면 지붕을 그 아래로 낮춤(한 층 2.6m 는 남김 — 땅까지 내려온 기둥은 셈에서 뺌), 난간 · 물탱크 · 옥탑 · 박공은 밑면과 0.3m 넘게 띄울 때만
         const uAt = (x, z) => { if (!under) return 1000; const u = under(x, z); return u > y0 + 2.6 ? u : 1000; };
         // 그 칸에서 위 구조물이 [lo, hi] 높이를 차지하는가 (밑면 ~ 윗면) — 계단이 옥상 옆을 지붕 높이로 스쳐 내려가는 것도 잡음
@@ -113,7 +113,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
         const quadPt = (a, b) => V((1 - a) * (1 - b) * corners[0].x + a * (1 - b) * corners[1].x + a * b * corners[2].x + (1 - a) * b * corners[3].x, 0, (1 - a) * (1 - b) * corners[0].z + a * (1 - b) * corners[1].z + a * b * corners[2].z + (1 - a) * b * corners[3].z);
         let uRoof = 1000; if (under) for (let a = 0.0; a <= 1.0001; a += 0.1) for (let b = 0.0; b <= 1.0001; b += 0.1) { const q = quadPt(a, b); uRoof = Math.min(uRoof, uAt(q.x, q.z)); }
         // 둘레 0.8m 까지 넓혀 거칠게 봐서 위 구조물이 지붕 4m 안에 있으면 → 광선으로 정밀히 (지붕 판 0.4m 격자, 바닥 + 2.6m 에서 위로 첫 면)
-        //   (2026-11-29: D6 도킹 계단이 A동 옆 5층 집 모서리 1 × 2m 를 지붕보다 0.7m 낮게 지나갔는데 밑면 지도 칸(0.63m)으로는 안 잡혔음)
+        //   (2026-11-29: D6 도킹 계단이 A동 옆 5층 공간 모서리 1 × 2m 를 지붕보다 0.7m 낮게 지나갔는데 밑면 지도 칸(0.63m)으로는 안 잡혔음)
         if (underRay && under) { let near = 1000; const cx_ = (corners[0].x + corners[2].x) / 2, cz_ = (corners[0].z + corners[2].z) / 2;
           for (let a = -0.08; a <= 1.0801; a += 0.04) for (const b of [-0.08, 0.5, 1.08]) for (const sw of [0, 1]) { const q = sw ? quadPt(b, a) : quadPt(a, b); near = Math.min(near, uAt(q.x, q.z)); }
           if (near < y1 + 4 || uRoof < y1 + 4) { const nA = Math.max(2, Math.ceil(L[0] / 0.4)), nB = Math.max(2, Math.ceil(L[1] / 0.4));
@@ -126,8 +126,8 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
         const floors = Math.max(1, Math.round(Hgt / 2.85)), fh = Hgt / floors;
         const footA = (L[0] + L[2]) / 2 * (L[1] + L[3]) / 2;
         // 벽: 밝은 미장 칠이 대부분 (흰 · 미색 · 연분홍 2층 건물), 붉은 벽돌 조금, 타일은 큰 건물만 조금
-        const pnt = paint ? paint((bot[0][0] + bot[2][0]) / 2, (bot[0][2] + bot[2][2]) / 2) : null;   // 로드뷰로 본 그 집의 벽 (realsite paint)
-        const mat = pnt?.mat != null ? pnt.mat : floors >= 3 ? [1, 2, 1, 1, 3, 1, 2, 1][Math.floor(R() * 8)] : [1, 1, 0, 2, 1, 0, 2, 1, 0, 1, 0, 1][Math.floor(R() * 12)];   // (붉은 벽돌 1/12 → 4/12, 2026-12-05 로드뷰 대조: 마을 집 셋 중 하나는 붉은 벽돌)
+        const pnt = paint ? paint((bot[0][0] + bot[2][0]) / 2, (bot[0][2] + bot[2][2]) / 2) : null;   // 로드뷰로 본 그 공간의 벽 (realsite paint)
+        const mat = pnt?.mat != null ? pnt.mat : floors >= 3 ? [1, 2, 1, 1, 3, 1, 2, 1][Math.floor(R() * 8)] : [1, 1, 0, 2, 1, 0, 2, 1, 0, 1, 0, 1][Math.floor(R() * 12)];   // (붉은 벽돌 1/12 → 4/12, 2026-12-05 로드뷰 대조: 마을 공간 셋 중 하나는 붉은 벽돌)
         const tintL = TINTS[mat] || [[1, 1, 1]];
         let tint = tintL[Math.floor(R() * tintL.length)]; if (pnt?.tint) tint = pnt.tint;
         const cxz = [bot.reduce((a, q) => a + q[0], 0) / 4, bot.reduce((a, q) => a + q[2], 0) / 4];
@@ -138,7 +138,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
         if (nm === "davichi") tint = [1.0, 0.76, 0.36];
         const school = schools.some((P) => inPoly2(P, cxz[0], -cxz[1]));     // 회천초 · 회천중 (로드뷰: 크림 · 노랑 칠 3층 교사)
         if (school) tint = [1.0, 0.9, 0.6];
-        let roofType = floors >= 3 || footA > 230 ? "flat" : R() < 0.6 ? "gable" : R() < 0.8 ? "hip" : "flat";   // (2026-12-05 로드뷰 대조: 1 ~ 2층 집은 거의 다 색 있는 박공 · 모임 지붕 — 넓이 한도 170 → 230㎡ · 평지붕 19% → 8%)
+        let roofType = floors >= 3 || footA > 230 ? "flat" : R() < 0.6 ? "gable" : R() < 0.8 ? "hip" : "flat";   // (2026-12-05 로드뷰 대조: 1 ~ 2층 공간은 거의 다 색 있는 박공 · 모임 지붕 — 넓이 한도 170 → 230㎡ · 평지붕 19% → 8%)
         const rt0 = roofType, rwhy = floors >= 3 ? "f3" : footA > 230 ? "big" : rt0 === "flat" ? "rnd" : uRoof - y1 < 4.0 ? "under" : skew > 0.12 ? "skew" : rt0; roofStat[rwhy] = (roofStat[rwhy] || 0) + 1; roofArea[rwhy] = (roofArea[rwhy] || 0) + footA;
         if (roofType !== "flat" && (uRoof - y1 < 4.0 || skew > 0.12)) roofType = "flat";                                 // (박공 · 모임 지붕 마루가 위 구조물에 닿지 않게)
         const roofC = ROOF_COLORS[Math.floor(R() * ROOF_COLORS.length)];
@@ -152,7 +152,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
           const sc = (c[0] + c[1]) / 255 + 0.3 * n.z;
           if (sc > best) { best = sc; door = i % 4; doorC = c; }
         }
-        // 1층 가게 (2026-11-26 로드뷰: 남부관광로 · 우암길 길가 2 ~ 4층 집은 1층이 통유리 가게 + 위 간판 띠) — 문 벽 바로 앞이 찻길 · 인도인 2층 이상 집의 4분의 3
+        // 1층 가게 (2026-11-26 로드뷰: 남부관광로 · 우암길 길가 2 ~ 4층 공간은 1층이 통유리 가게 + 위 간판 띠) — 문 벽 바로 앞이 찻길 · 인도인 2층 이상 공간의 4분의 3
         const shop = !!doorC && (doorC[0] > 127 || doorC[1] > 127) && floors >= 2 && L[door] >= 5 && R() < 0.92 && !apt;
         // 길가 가게 건물 겉면 (2026-11-28 로드뷰 우암길: 짙은 회색 판 · 화강석 붙임 · 붉은 벽돌 · 흰 칠이 섞임 — 파스텔 칠만이 아님)
         let matW = mat;
@@ -164,7 +164,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
         const shopB = shop || (byRoadB && floors >= 2 && floors <= 4 && !apt && !school && (seed % 10) < 9);   // (2026-12-06: 가게 거리 간판이 실제보다 적어 70 → 90%)
         const glassy = (shopB && !apt) || nm === "greentea";
         if (nm === "greentea") { matW = 1; tint = [0.97, 0.97, 0.96]; }
-        // 길에 닿은 가게 건물 벽의 1층 = 진열창 + 간판 띠 (2026-11-28 로드뷰 우암길: 길가 2 ~ 4층 건물은 1층이 거의 다 가게) — 문 벽이 길에 닿은 집(shop)은 그 벽
+        // 길에 닿은 가게 건물 벽의 1층 = 진열창 + 간판 띠 (2026-11-28 로드뷰 우암길: 길가 2 ~ 4층 건물은 1층이 거의 다 가게) — 문 벽이 길에 닿은 공간(shop)은 그 벽
         const shopWall = shop ? door : (shopB && !school && floors >= 2 && roadI >= 0 && L[roadI] >= 5 ? roadI : -1);
         // 건물 옆면 = 창 없음 (2026-12-03 사용자: 건물의 측면에 창호가 들어가면 안 됨): 앞(가게 벽 → 길 쪽 벽 → 문 벽 → 긴 벽)과 그 맞은편(뒤)에만 창
         { const f0 = shopWall >= 0 ? shopWall : roadI >= 0 ? roadI : door >= 0 ? door : longI; for (const i of [(f0 + 1) % 4, (f0 + 3) % 4]) if (!blank[i]) { blank[i] = true; nSide++; } }
@@ -179,8 +179,8 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
         if (para < 0.25) para = 0;
         const clearAt = (x, z, r, h) => { const R = r + 1.0;   // (밑면 지도 한 칸 0.63m — 가장자리가 0.3m 옆을 스쳐도 잡히게)
           for (let dx = -R; dx <= R + 1e-6; dx += R / 2) for (let dz = -R; dz <= R + 1e-6; dz += R / 2) if (dx * dx + dz * dz <= R * R + 1e-6 && occ(x + dx, z + dz, top - 0.2, top + h + 0.35)) return false; return true; };
-        // 세부 부재 (2026-11-27 사용자: 상자 집 → 처마 · 창틀 · 배관이 있는 집): 셰이더가 칠하는 창과 같은 자리에 창턱 · 창 머리 · 옆 테 (+ 1층 방범창),
-        //   현관 캐노피, 3층 이상 평지붕 집의 남쪽 발코니, 홈통 — 인스턴스 (houseDetails). 난수는 따로(R2) — 예전 집 모양 · 실외기 자리는 그대로
+        // 세부 부재 (2026-11-27 사용자: 상자 공간 → 처마 · 창틀 · 배관이 있는 공간): 셰이더가 칠하는 창과 같은 자리에 창턱 · 창 머리 · 옆 테 (+ 1층 방범창),
+        //   현관 캐노피, 3층 이상 평지붕 공간의 남쪽 발코니, 홈통 — 인스턴스 (houseDetails). 난수는 따로(R2) — 예전 공간 모양 · 실외기 자리는 그대로
         const R2 = rng(seed + 7919), trimC0 = [[0.88, 0.88, 0.86], [0.88, 0.88, 0.86], [0.88, 0.88, 0.86], [0.26, 0.27, 0.28], [0.62, 0.6, 0.56]][Math.floor(R2() * 5)], trimC = apt ? [0.92, 0.92, 0.9] : trimC0;
         let southI = 0, southZ = -2; for (let i = 0; i < 4; i++) { const a = corners[i], b = corners[(i + 1) % 4], d2 = b.clone().sub(a).normalize(); if (-d2.x > southZ) { southZ = -d2.x; southI = i; } }   // 바깥 법선 z(= −d.x, 남쪽 = +z) 가 가장 큰 벽
         const balc = floors >= 3 && roofType === "flat" && R2() < 0.5;
@@ -207,7 +207,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
               if (apt && f >= 1) { const [rx, ry, rz] = at(uc, y0 + f * fh, 0.02); det.rail.push({ x: rx, y: ry, z: rz, yaw, w: 2 * hw2 + 0.1, d: 0.14 }); }   // 아파트 창 난간 (흰 철 살)
             }
             if (dU >= 0 && i !== shopWall && len > 2.4) { const [x, y, z] = at(dU, y0 + 2.32); det.canopy.push({ x, y, z, yaw, w: 1.6, d: 0.9 }); }
-            // 집 앞 살림 (2026-11-29 마을 실사화): 문 옆 화분 · 고무 대야 · 벽 끝 LPG 가스통 두 개 · 마당 모서리 장독대 — 마당(길 아님) · 집 바닥과 0.7m 안 높이에만. 난수는 따로(R3)
+            // 공간 앞 살림 (2026-11-29 마을 실사화): 문 옆 화분 · 고무 대야 · 벽 끝 LPG 가스통 두 개 · 마당 모서리 장독대 — 마당(길 아님) · 공간 바닥과 0.7m 안 높이에만. 난수는 따로(R3)
             if (i === door && dU0 >= 0 && i !== shopWall && len > 2.4 && !apt && !school) {
               const R3 = rng(seed + 104729), okP = (x, z) => { if (!clsAt) return true; const c = clsAt(x, z); return c[0] < 90 && c[1] < 120; };
               const put = (k, u, out, ex = {}) => { if (u < 0.3 || u > len - 0.3) return; const [x, , z] = at(u, 0, out); if (!okP(x, z)) return; const gy = groundAt ? groundAt(x, z) ?? y0 : y0; if (Math.abs(gy - y0) > 0.7) return;
@@ -226,7 +226,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
               for (const k of [...new Set(ks)]) for (let f = 1; f < floors; f++) { const uc = EDG + (k + 0.5) * pitch2, [x, y, z] = at(uc, y0 + f * fh); det.balc.push({ x, y, z, yaw, w: Math.min(2 * hw2 + 1.2, pitch2 - 0.3), d: 1.05, c: trimC }); } }
             if (i === door && len > 3) { const [x, , z] = at(0.16, 0, 0.07); det.pipe.push({ x, y: y0 - 0.05, z, h: Hgt + para * 0.85 + 0.05 }); }
           }
-          // 에어컨 실외기 (한국 마을 집: 창 옆 · 밑 벽 걸이 받침 위, 1층은 땅에) — 셰이더의 창 자리(같은 식)를 피해 창 사이 벽이 넓으면 옆에, 좁으면 창턱 밑에. 집마다 많아야 3대
+          // 에어컨 실외기 (한국 마을 공간: 창 옆 · 밑 벽 걸이 받침 위, 1층은 땅에) — 셰이더의 창 자리(같은 식)를 피해 창 사이 벽이 넓으면 옆에, 좁으면 창턱 밑에. 집마다 많아야 3대
           const sd = seed % 997, nW = Math.max(1, Math.floor((Math.max(len - 1.2, 0.1) - 0.3) / 2.7)), pitch = Math.max(len - 1.2, 0.1) / nW, hwW = Math.min(0.72, pitch * 0.33) * (0.85 + 0.3 * ((sd * 0.37) % 1));
           for (let f = 0; f < (apt ? 1 : floors) && len > 2.2 && nAc < 3 && !blank[i]; f++) for (let k = 0; k < nW && nAc < 3; k++) {
             if (R() > (f === 0 ? 0.12 : 0.22) || (i === door && f === 0) || (i === shopWall && (f === 0 || (f === 1 && fh < 3.2)))) continue;
@@ -237,7 +237,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
           }
         }
         foots.push(corners.map((c) => [c.x, c.z]));
-        // 담장 · 대문 (2026-11-28 로드뷰: 마을 골목 집마다 회색 블록 담 1.5m + 철 대문) — 2층 이하 작은 집, 문 벽 앞 마당 2.2 · 1.6m
+        // 담장 · 대문 (2026-11-28 로드뷰: 마을 골목 집마다 회색 블록 담 1.5m + 철 대문) — 2층 이하 작은 공간, 문 벽 앞 마당 2.2 · 1.6m
         if (!apt && shopWall < 0 && !school && floors <= 2 && footA < 200 && door >= 0 && L[door] > 3) {
           const a = corners[door], b = corners[(door + 1) % 4], dr = b.clone().sub(a).normalize(), n = V(dr.z, 0, -dr.x), dUf = L[door] * (0.3 + 0.4 * ((seed * 0.7548777) % 1));
           fenceCand.push({ a, b, dr, n, len: L[door], dU: dUf, y0, seed, gateC: [[0.42, 0.45, 0.47], [0.85, 0.86, 0.85], [0.25, 0.42, 0.33], [0.24, 0.33, 0.5], [0.55, 0.3, 0.2]][seed % 5], paint: (seed % 7) < 2 ? 1 : (seed % 7) < 5 ? 2 : 0 });   // (1 흰 칠 · 2 붉은 벽돌 담 · 0 회색 블록 — 로드뷰: 벽돌 담이 가장 흔함)
@@ -283,7 +283,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
             quad(V(a.x, y0b, a.z), V(b.x, y0b, b.z), B0, A0, V(0, -1, 0), [0, 0], [len, 0], [len, o], [0, o], ci, ce, cc.map((t) => t * 0.8)); }
           // 평지붕: 옥상 판 + 난간벽 안쪽 면 · 두겁 + 물탱크 · 계단실
           // 옥상 판 · 난간벽: 실제 네 모서리에서 ins 만큼 안쪽 고리 (2026-11-29 — 예전엔 긴 변으로 만든 직사각형이라 직사각형이 아닌 땅에서는 지붕이 벽 밖으로 2 ~ 3m 삐져나왔음:
-          //   A동 옆 5층 집 지붕이 그렇게 D6 도킹 계단을 뚫었음)
+          //   A동 옆 5층 공간 지붕이 그렇게 D6 도킹 계단을 뚫었음)
           const ins = 0.22, ha = la / 2, hb = lb / 2, up = V(0, 1, 0);
           const offs = corners.map((a, i) => { const b = corners[(i + 1) % 4], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { px: a.x - dz / l * ins, pz: a.z + dx / l * ins, dx, dz }; });   // (반시계 → 안쪽 법선 = (−dz, dx))
           const innerC = corners.map((_, i) => { const A = offs[(i + 3) % 4], B = offs[i], det = A.dx * B.dz - A.dz * B.dx; if (Math.abs(det) < 1e-9) return V(B.px, top, B.pz);
@@ -413,7 +413,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
       }
     }
   }
-  // 담장 놓기: 담 줄의 점(1m 마다)이 길 · 보도 · 다른 집 안이면 그 깊이는 안 됨 (2.2 → 1.6m 차례로), 땅이 집 바닥과 0.8m 넘게 다르면 안 됨
+  // 담장 놓기: 담 줄의 점(1m 마다)이 길 · 보도 · 다른 공간 안이면 그 깊이는 안 됨 (2.2 → 1.6m 차례로), 땅이 공간 바닥과 0.8m 넘게 다르면 안 됨
   { const G = new Map(), key = (x, z) => `${Math.floor(x / 25)},${Math.floor(z / 25)}`;
     foots.forEach((f, i) => { const cx = (f[0][0] + f[2][0]) / 2, cz = (f[0][1] + f[2][1]) / 2; const k = key(cx, cz); if (!G.has(k)) G.set(k, []); G.get(k).push(i); });
     const inFoot = (x, z, self) => { const i0 = Math.floor(x / 25), j0 = Math.floor(z / 25);
@@ -494,7 +494,7 @@ export function acUnits(list) {
   for (const x of [m, mb]) { x.castShadow = true; x.receiveShadow = true; x.computeBoundingSphere(); }
   const grp = new THREE.Group(); grp.name = "에어컨 실외기"; grp.add(m, mb); return grp;
 }
-// 마을 집 세부 부재 (인스턴스, 160m 구역마다 — 가까운 구역만 그림): 창턱 · 창 머리 · 옆 테 · 1층 방범창 · 현관 캐노피 · 발코니(바닥 + 난간) · 홈통.
+// 마을 공간 세부 부재 (인스턴스, 160m 구역마다 — 가까운 구역만 그림): 창턱 · 창 머리 · 옆 테 · 1층 방범창 · 현관 캐노피 · 발코니(바닥 + 난간) · 홈통.
 //   셰이더가 벽에 칠하는 창(유리 · 창틀 · 커튼)과 같은 자리 — 벽에서 나와 그림자를 드리워 상자 벽이 납작해 보이지 않게 (2026-11-27). 앞 = +z (벽 바깥)
 export function houseDetails(det) {
   if (!det || !(det.win.length + det.canopy.length + det.balc.length + (det.sign?.length || 0) + (det.prop?.length || 0))) return null;
@@ -553,7 +553,7 @@ export function houseDetails(det) {
     add("fwall", f, M.block, G.unit, f.paint === 2 ? [0.62, 0.3, 0.23] : f.paint ? [0.93, 0.92, 0.88] : [0.68, 0.68, 0.66], mk(f.x, f.y - 0.3, f.z, f.yaw, f.w, f.h + 0.3, f.d));
     add("fcap", f, M.conc, G.cap, WHITE, mk(f.x, f.y + f.h, f.z, f.yaw, f.w + 0.04, 1, f.d + 0.08));
   }
-  // 집 앞 살림 (화분 · 고무 대야 · LPG 가스통 · 장독대) — 인스턴스 색 = 그 물건 색
+  // 공간 앞 살림 (화분 · 고무 대야 · LPG 가스통 · 장독대) — 인스턴스 색 = 그 물건 색
   if (det.prop?.length) {
     const cyl = (rt, rb, h, seg, y) => new THREE.CylinderGeometry(rt, rb, h, seg).translate(0, y, 0);
     G.pot = merge([cyl(0.17, 0.12, 0.3, 12, 0.15), cyl(0.18, 0.18, 0.03, 12, 0.29)]);
@@ -755,7 +755,7 @@ export function villageMaterial(tex) {
             alb = mix( alb, vec3( 0.5, 0.5, 0.48 ) * ( 0.75 + 0.5 * smoothstep( -0.05, 0.05, u - ( L - 0.32 ) ) ), pipe * ( 1.0 - door ) ); rough = mix( rough, 0.5, pipe );
             float soot = pnoise( vec2( u * 0.7 + seed * 3.0, v * 0.18 ) ) * pnoise( vec2( u * 4.0, v * 0.6 + seed ) );
             alb *= 1.0 - 0.1 * smoothstep( 0.18, 0.5, soot ) * notWD;
-            // 노란 도시가스 배관 (한국 마을 집 벽의 그것 — 로드뷰 2025-01): 벽 앞쪽 0.35m 에서 땅 → 지붕 세로 관 + 층마다 천장 밑 가로 관 1.2m + 1층 계량기 함
+            // 노란 도시가스 배관 (한국 마을 공간 벽의 그것 — 로드뷰 2025-01): 벽 앞쪽 0.35m 에서 땅 → 지붕 세로 관 + 층마다 천장 밑 가로 관 1.2m + 1층 계량기 함
             if ( fract( seed * 0.53 + L * 0.11 ) < 0.08 && L < 199.0 ) {
               float pu = 0.35 + 0.2 * fract( seed * 0.71 ), pr = 0.025;
               float vP = ( 1.0 - smoothstep( pr - 0.006, pr + 0.006, abs( u - pu ) ) ) * step( 0.25, v );
@@ -785,13 +785,13 @@ export function villageMaterial(tex) {
               alb = mix( alb, tcol, tm ); bWin += tcol * tm * lit2 * uLamp * 2.2; }
             bWin += vec3( 1.0, 0.86, 0.66 ) * gz * ( 1.0 - fr2 ) * lit2 * uLamp * 1.6 * ( 0.6 + 0.4 * smoothstep( 0.2, 2.0, v ) );
           }
-          // 벽 세부 (2026-11-29 24차 — 로드뷰의 율포 집: 칠한 기둥 · 슬래브 끝 띠, 1층 아랫벽 붙임돌 · 타일, 지붕에서 흘러내린 물때 · 덧칠 자국 · 북쪽 벽 밑 습기)
+          // 벽 세부 (2026-11-29 24차 — 로드뷰의 율포 공간: 칠한 기둥 · 슬래브 끝 띠, 1층 아랫벽 붙임돌 · 타일, 지붕에서 흘러내린 물때 · 덧칠 자국 · 북쪽 벽 밑 습기)
           float wsOn = 0.0;
-          if ( apt < 0.5 && gls < 0.5 ) {                                                             // (꺾인 건물도 — 기둥 띠는 벽 끝을 아는 상자 집만)
+          if ( apt < 0.5 && gls < 0.5 ) {                                                             // (꺾인 건물도 — 기둥 띠는 벽 끝을 아는 상자 공간만)
             float notWD2 = ( 1.0 - inWin ) * ( 1.0 - door ) * ( 1.0 - sill * ( 1.0 - inWin ) );
             float hs = fract( seed * 0.917 ), age = 0.35 + 0.65 * fract( seed * 0.443 ), fwu = max( fwidth( u ), 1e-4 ), fwv = max( fwidth( v ), 1e-4 );
             float topV = nfl < -0.5 ? 1e4 : max( nfl, 1.0 ) * fh + 0.5;                                                   // 벽 꼭대기 (어림 — 층 수 × 층고 + 난간)
-            // ① 기둥 · 슬래브 띠 (라멘조 2 · 3층 집 절반): 벽 양 끝 0.28m 기둥 · 층 바닥 0.2m 띠를 밝은 칠 · 짙은 칠로, 가장자리는 모서리 빛을 받게 법선을 조금 꺾음
+            // ① 기둥 · 슬래브 띠 (라멘조 2 · 3층 공간 절반): 벽 양 끝 0.28m 기둥 · 층 바닥 0.2m 띠를 밝은 칠 · 짙은 칠로, 가장자리는 모서리 빛을 받게 법선을 조금 꺾음
             if ( hs < 0.5 && nfl > 0.5 && L < 199.0 ) {
               float cw = 0.28, colm = max( 1.0 - smoothstep( cw - fwu, cw + fwu, u ), smoothstep( L - cw - fwu, L - cw + fwu, u ) );
               float slabB = step( 0.5, fl ) * ( 1.0 - smoothstep( 0.2 - fwv, 0.2 + fwv, fy ) ) * step( v, topV );
@@ -803,7 +803,7 @@ export function villageMaterial(tex) {
               float eV = ( 1.0 - smoothstep( 0.0, 0.03, abs( fy - 0.2 ) ) ) * step( 0.5, fl ) - ( 1.0 - smoothstep( 0.0, 0.03, abs( fy ) ) ) * step( 0.5, fl );
               bTN = normalize( bTN + vec3( -eU * 0.9, eV * 0.9, 0.0 ) * notWD2 );
             }
-            // ② 1층 아랫벽 붙임 (가게 아닌 집 55%): 화강석 판 600 × 300 · 붉은 벽돌 타일 · 짙은 석재 — 창턱 아래 0.85m, 위에 돌 두겁
+            // ② 1층 아랫벽 붙임 (가게 아닌 공간 55%): 화강석 판 600 × 300 · 붉은 벽돌 타일 · 짙은 석재 — 창턱 아래 0.85m, 위에 돌 두겁
             float wsK = fract( seed * 0.653 );
             if ( shop < 0.5 && wsK < 0.55 && v < 0.92 && ( L < 199.0 || layer < 0.5 ) ) {
               float wh = 0.85, inW = step( v, wh ) * step( 0.0, v ) * ( 1.0 - door );

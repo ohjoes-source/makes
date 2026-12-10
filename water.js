@@ -663,7 +663,7 @@ export function bakeHeight(renderer, objects, x0, x1, z0, z1, size) {
   };
 }
 
-// 밑면 높이 (2026-11-29): objects 를 아래에서 위로 구워 칸마다 가장 낮은 면의 높이 (없으면 +1000) — 브릿지 · 도킹 밑에 선 마을 집이 옥상(난간 · 물탱크 · 옥탑)으로 뚫고 올라가지 않게
+// 밑면 높이 (2026-11-29): objects 를 아래에서 위로 구워 칸마다 가장 낮은 면의 높이 (없으면 +1000) — 브릿지 · 도킹 밑에 선 마을 공간이 옥상(난간 · 물탱크 · 옥탑)으로 뚫고 올라가지 않게
 //   min(x0, z0, x1, z1) = 그 범위 안 가장 낮은 밑면 (step m 마다 표본)
 export function bakeUnder(renderer, objects, x0, x1, z0, z1, size) {
   const W = x1 - x0, H = z1 - z0;

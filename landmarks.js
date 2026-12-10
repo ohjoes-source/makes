@@ -1,7 +1,7 @@
 // 발표 화면 — 사이트 모델에 없는 실제 건물 일부 (2026-11-28 로드뷰 대조): 발표.json 의 "landmarks.list" 로 자리 · 크기를 정함 (고치면 F5).
 //   lobby = 곡면 유리 로비 (다비치콘도 — 카카오 로드뷰 2025-01: 노란 탑 밑 두 층 높이 곡면 커튼월 + 짙은 갈색 띠 + 차 대는 곳 평지붕 캐노피 · 네모 기둥)
 //     arc = 로비 앞 유리 곡선 (화면 x · z, 탑 쪽 → 바깥으로 불룩), back = 탑 벽 쪽 z (로비 지붕이 거기까지), h = 유리 높이,
-//     canopy = 차 대는 곳 {c: [x, z], w, d, ang(°), h} — 기둥 둘은 바깥 모서리에. skip = 그 자리에 사이트 모델이 놓은 작은 집 상자 [x0, z0, x1, z1] (main 이 마을에서 뺌)
+//     canopy = 차 대는 곳 {c: [x, z], w, d, ang(°), h} — 기둥 둘은 바깥 모서리에. skip = 그 자리에 사이트 모델이 놓은 작은 공간 상자 [x0, z0, x1, z1] (main 이 마을에서 뺌)
 //     pave = 앞마당 · 차 대는 길 다각형 [[x, z]…] (판석 포장 — 동 바닥과 같은 무늬, 그 자리 나무 · 풀 없음)
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";

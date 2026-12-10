@@ -1,5 +1,5 @@
 // 발표 화면 — 시작 이야기의 바탕 지도 (연필 스케치). 사이트 지형 자료(매끈하게 푼 높이 · 도로 칸 · 마을 지붕)로 직접 그림:
-//   크림 종이 · 등고선(5m, 25m 마다 진하게) · 해안선 · 바다 가로 빗금 · 도로 · 집 지붕 · 바다 이름 · 방위표 · 축척.
+//   크림 종이 · 등고선(5m, 25m 마다 진하게) · 해안선 · 바다 가로 빗금 · 도로 · 공간 지붕 · 바다 이름 · 방위표 · 축척.
 //   좌표: 화면 (x, z) — 북쪽 = −z 가 위.  toPx(x, z) → 지도 픽셀.
 export function drawSketchMap({ field, rect, sea, roofs = [], size = 1400, labels = {} }) {
   const S = size, W = rect.x1 - rect.x0, D = rect.z1 - rect.z0;
@@ -53,7 +53,7 @@ export function drawSketchMap({ field, rect, sea, roofs = [], size = 1400, label
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (rd[j * (N + 1) + i]) r.fillRect(i * cell - 0.4, j * cell - 0.4, cell + 0.8, cell + 0.8);
     g.globalAlpha = 1; g.drawImage(rm, 0, 0);
     pencil("#5a5a5a", 0.8, 0.55); g.beginPath(); iso(rd, 0.5, (p, q) => { g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); }); g.stroke(); }
-  // 집 지붕 (위를 보는 세모 — 진한 연필 채움)
+  // 공간 지붕 (위를 보는 세모 — 진한 연필 채움)
   g.globalAlpha = 0.62; g.fillStyle = "#444444";
   for (const t of roofs) { const a = toPx(t[0], t[1]), b = toPx(t[2], t[3]), c = toPx(t[4], t[5]); g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(b[0], b[1]); g.lineTo(c[0], c[1]); g.closePath(); g.fill(); }
   // 해안선 (두 번 그어 연필 느낌)

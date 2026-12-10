@@ -263,8 +263,8 @@ async function boot() {
   }
   water.setShore(field.hTex, rect.x0, rect.z1, rect.x1 - rect.x0, rect.z1 - rect.z0);
 
-  // ── 마을: 상자 건물 → 집 ──
-  setLoad(0.62, "주변 건물을 집으로 다시 짓는 중…"); await frame();
+  // ── 마을: 상자 건물 → 공간 ──
+  setLoad(0.62, "주변 건물을 공간으로 다시 짓는 중…"); await frame();
   const innerM = geoJobs.inner ? await withTimeout(geoJobs.inner, 7000) : null;
   let roofAt = null, treeAt = null, orthoCS = null;
   const useInner = (m) => { const tex = orthoTexture(m); TERR_ORTHO.tOrtho.value = tex; TERR_ORTHO.uOB.value.copy(tex.userData.bounds); TERR_ORTHO.uOrthoOn.value = 1; };
@@ -293,11 +293,11 @@ async function boot() {
     for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (const [ax, az, bx, bz] of streetSegs.get(`${i + a},${j + c}`) || []) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
       let t = ((x - ax) * dx + (z - az) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; if ((ax + dx * t - x) ** 2 + (az + dz * t - z) ** 2 < d * d) return true; } return false; };
   const lmk = createLandmarks(text.landmarks?.list || [], { groundAt: (x, z) => field.at(x, z), log }); scene.add(lmk.group);   // 사이트 모델에 없는 실제 건물 일부 (다비치콘도 곡면 유리 로비 — 로드뷰)
-  // 브릿지 · 도킹 · 동 밑면 (아래에서 구움) — 그 밑 마을 집은 옥상을 낮추거나 난간 · 물탱크 · 옥탑을 뺌 (2026-11-29 사용자: 도킹 계단이 집 옥상을 뚫음)
+  // 브릿지 · 도킹 · 동 밑면 (아래에서 구움) — 그 밑 마을 공간은 옥상을 낮추거나 난간 · 물탱크 · 옥탑을 뺌 (2026-11-29 사용자: 도킹 계단이 공간 옥상을 뚫음)
   const underM = (() => { try { const t0 = performance.now(), FR = field.rect, u = bakeUnder(renderer, S.model, FR.x0, FR.x1, FR.z0, FR.z1, window.__MOBILE ? 2048 / 2 : 2048);
     const tp = bakeHeight(renderer, S.model, FR.x0, FR.x1, FR.z0, FR.z1, window.__MOBILE ? 2048 / 2 : 2048); tp.rt.dispose(); u.top = (x, z) => tp.at(x, z);   // 윗면 (구조물이 차지하는 높이 범위 = 밑면 ~ 윗면)
     log(`위 구조물 밑면 · 윗면 ${Math.round(performance.now() - t0)}ms`); return u; } catch (e) { console.warn('[발표] 밑면을 못 구움', e); return null; } })();
-  const rcU = new THREE.Raycaster(), UPV = new THREE.Vector3(0, 1, 0), RO = new THREE.Vector3();   // (위 구조물이 가까운 집만 — 지붕 판 정밀 밑면)
+  const rcU = new THREE.Raycaster(), UPV = new THREE.Vector3(0, 1, 0), RO = new THREE.Vector3();   // (위 구조물이 가까운 공간만 — 지붕 판 정밀 밑면)
   // (2026-12-03: 모델 메시 전부를 광선으로 훑어 불러오기 중 4초 멈췄음 → 그 자리(x, z)를 덮는 경계 상자의 메시만)
   const modelBoxes = S.model.map((m) => { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); return new THREE.Box3().copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld); });
   //   + 광선은 three-mesh-bvh(MIT · 이미 쓰는 것)의 가속 구조로 — 메시마다 처음 맞을 때 한 번 짓고 마을을 다 지은 뒤 버림 (맨 광선은 삼각형 350만 개를 다 훑음)
@@ -315,7 +315,7 @@ async function boot() {
   const vMat = villageMaterial(bldgTex), real = createRealSite(text.realsite, { groundAt: (x, z) => field.at(x, z), wallMat: vMat, log }); scene.add(real.group);   // 동 둘레 실제 건물 (로드뷰 — 발표.json realsite)
   window.__bldg = S.bldg;                                                  // (점검용 — 사이트 건물 원본)
   const vil = buildVillage(S.bldg, { bldTop: (x, z) => bT.at(x, z) ?? -1e9, clsAt: field.clsAt, groundAt: (x, z) => field.at(x, z), roofAt, schools, named, streetAt, paint: real.paint, skip: (x, z) => lmk.skip(x, z) || pav.skip(x, z) || real.skip(x, z), under: underM ? underM.at : null, overTop: underM ? underM.top : null, underRay,
-    posts: [...groundPosts, ...(man.bridges || []).flatMap((b) => (b.cores || []).map(([x, y, , , r]) => [x, -y, r]))] });   // 기둥에 걸린 집은 옮김 (2026-12-10)
+    posts: [...groundPosts, ...(man.bridges || []).flatMap((b) => (b.cores || []).map(([x, y, , , r]) => [x, -y, r]))] });   // 기둥에 걸린 공간은 옮김 (2026-12-10)
   const village = new THREE.Mesh(vil.geometry, vMat); village.name = "마을"; village.castShadow = village.receiveShadow = true;
   scene.add(village);
   { const acg = acUnits(vil.ac); if (acg) scene.add(acg); }             // 에어컨 실외기 (창 옆 · 밑 벽걸이, 1층은 땅)
@@ -406,7 +406,7 @@ async function boot() {
   try { const r = text.lots?.list?.length ? lotsFromPolys(text.lots.list, field, hmAll) : orthoCS ? findLots({ cs: orthoCS, field, hm: hmAll, sea: SEA, log }) : null;
     if (r) { field.paintLots(r.lots, r.grid); lotsFound = r.lots; window.__lots2 = r.lots.map((l) => ({ name: l.name, x: Math.round(l.x), z: Math.round(l.z), area: l.area, stalls: l.stalls.length }));
       log(`주차장 ${r.lots.length}곳 · ${r.lots.reduce((a, l) => a + l.area, 0)}㎡ · 칸 ${r.lots.reduce((a, l) => a + l.stalls.length, 0)}`); } } catch (e) { console.warn("[발표] 주차장을 못 칠함", e); }
-  try {  // 집 둘레 마당 · 집 사이 골목 = 시멘트 (2026-11-29 마을 실사화): 마을 건물만 지형과 같은 칸으로 위에서 구워 건물 자리를 얻음
+  try {  // 공간 둘레 마당 · 공간 사이 골목 = 시멘트 (2026-11-29 마을 실사화): 마을 건물만 지형과 같은 칸으로 위에서 구워 건물 자리를 얻음
     const t0 = performance.now(), FR = field.rect, vb = bakeHeight(renderer, [village, ...real.colliders], FR.x0, FR.x1, FR.z0, FR.z1, field.size); vb.rt.dispose();
     const depPoly = Object.values(man.dongs || {}).filter((dg) => dg.depot && dg.polygon).map((dg) => dg.polygon), inPolyXZ = (P, x, z) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const a = P[i], b = P[j], az = -a[1], bz = -b[1]; if ((az > z) !== (bz > z) && x < (b[0] - a[0]) * (z - az) / (bz - az) + a[0]) c = !c; } return c; };
     const n = field.paintYards(vb.h, { seaY: SEA, skip: depPoly.length ? (x, z) => depPoly.some((P) => inPolyXZ(P, x, z)) : null, bright: orthoCS ? (x, z) => { const c = orthoCS(x, -z, 1); return !!c && 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.17 && !(x > 60 && x < 125 && z > 190 && z < 260); } : null }); log(`마당 · 골목 시멘트 ${n}칸 · ${Math.round(performance.now() - t0)}ms`);
@@ -520,7 +520,7 @@ async function boot() {
   catch (e) { console.warn("[발표] 마을 생활을 못 만듦", e); }
   let shrubs = null; try { shrubs = await createShrubs({ edges: life?.shrubEdge || [], bush: veg?.bush, log }); if (shrubs) { scene.add(shrubs); window.__shrubs = shrubs.userData.stats; } } catch (e) { console.warn("[발표] 길가 관목을 못 만듦", e); }   // (24차 — 보도 바깥 회양목 울타리 · 콘크리트 화단)
   const sandJob = osmJob.then((o) => { if (!o) return; const n = field.paintSand((o.areas || []).filter((a) => a.v === "beach").map((a) => a.pts)); log(`해변 모래 (OSM) ${n}칸`); }).catch(() => {});
-  if (text.lots?.auto) osmJob.then((o) => {                               // (율포리는 0곳인데 1.2초가 들어 끔 — 발표.json lots.auto 로 켬) 주차장: OSM 찻길(주차장 안 길 service 빼고) 가운데서 폭 절반 + 9m 안은 빼고 찾음 — 넓은 교차로 · 길 어귀
+  if (text.lots?.auto) osmJob.then((o) => {                               // (Makes는 0곳인데 1.2초가 들어 끔 — 발표.json lots.auto 로 켬) 주차장: OSM 찻길(주차장 안 길 service 빼고) 가운데서 폭 절반 + 9m 안은 빼고 찾음 — 넓은 교차로 · 길 어귀
     const segs = []; for (const r of (o?.roads || [])) { if (r.t === "service") continue; const hw = (r.w || 6) / 2 + 9; for (let k = 0; k + 1 < r.pts.length; k++) segs.push([r.pts[k][0], -r.pts[k][1], r.pts[k + 1][0], -r.pts[k + 1][1], hw]); }
     const skip = (x, z) => { for (const [ax, az, bx, bz, hw] of segs) { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1; let t = ((x - ax) * dx + (z - az) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = x - ax - dx * t, ez = z - az - dz * t; if (ex * ex + ez * ez < hw * hw) return true; } return false; };
     const lots = field.paintParking(7.5, 500, o ? skip : null); window.__lots = lots; log(`주차장 (길보다 넓은 포장) ${lots.length}곳 · ${lots.reduce((a, l) => a + l.area, 0)}㎡`); }).catch(() => {});
@@ -1323,7 +1323,7 @@ async function boot() {
     setScale: (s) => { scale = s; resize(); }, setQuality: (q) => { quality = q; scale = QUALITY[q].maxScale; applyQuality(); resize(); } };
 }
 
-// 미니맵: 지형 높이(음영) · 도로 · 보도 · 물 · 집 · 브릿지 · 동 + 나 · 주거동 (북쪽이 위)
+// 미니맵: 지형 높이(음영) · 도로 · 보도 · 물 · 공간 · 브릿지 · 동 + 나 · 주거동 (북쪽이 위)
 function makeMinimap(field, man, R, sea, villageGeo) {
   const cv = document.querySelector("#mini canvas"), ctx = cv.getContext("2d"), N = cv.width;
   const base = document.createElement("canvas"); base.width = base.height = N; const bx = base.getContext("2d");

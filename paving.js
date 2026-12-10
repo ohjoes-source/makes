@@ -2,7 +2,7 @@
 //   pads  [{poly: [[x, z]…], y}]                 평평한 포장 마당(주차장) — 땅을 그 높이로 고르고 가장자리 3.2m 는 비탈(옹벽 무늬는 terrain.paintWalls 가)
 //   roads [{pts: [[x, z, y]…], w, line, fence}]  포장 길 (점마다 높이) — line = 노란 중앙선, fence = "left"|"right" 쪽 난간
 //   stalls [{a: [x, z], b: [x, z], n, car: [hx, hz], fill}]  주차 칸 줄 (a → b 로 n 칸 · 칸 가운데)
-//   lamps [[x, z, dir]]  ·  skip [[x0, z0, x1, z1]] 그 자리에 사이트 모델이 놓은 집 상자
+//   lamps [[x, z, dir]]  ·  skip [[x0, z0, x1, z1]] 그 자리에 사이트 모델이 놓은 공간 상자
 // 처음 = I동(보성더헤븐 아파트) 앞 언덕길 · 주차장 (2026-12-09 사용자: 산지처럼 보임 — 스트리트뷰 확인).
 import * as THREE from "three";
 
