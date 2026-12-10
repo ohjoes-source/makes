@@ -1,0 +1,15 @@
+# 가져다 쓴 것 (지우지 말 것)
+
+| 무엇 | 출처 | 라이선스 |
+|---|---|---|
+| three.js r170 (Sky · CSM · AgX 식 포함) | https://github.com/mrdoob/three.js | MIT |
+| three-mesh-bvh | https://github.com/gkjohnson/three-mesh-bvh | MIT |
+| ez-tree · 풀 모델 (나무) | https://github.com/dgreenheck/ez-tree | MIT (Daniel Greenheck) |
+| tidewater (바다 계산을 WebGL2로 옮김 · 설정 값) | https://github.com/dgreenheck/tidewater | MIT (DRG Software Solutions) |
+| Rapier 0.21 (걷기 물리) | https://github.com/dimforge/rapier.js | Apache-2.0 |
+| N8AO 2.1 (그늘) | https://github.com/N8python/n8ao | CC0-1.0 |
+| 사진 질감 (assets/textures) | https://polyhaven.com | CC0 |
+| 사람 · 모션캡처 (assets/people) | https://github.com/microsoft/Microsoft-Rocketbox | MIT (Microsoft) |
+| 소리 (assets/audio) | https://freesound.org — 작가는 assets/audio/CREDITS-tidewater.md | CC0 |
+
+실제 장소를 쓴 세계: 지도 © OpenStreetMap 기여자 (ODbL — 화면에 표기해야 함) · 높이 AWS Terrain Tiles (Mapzen 외).
