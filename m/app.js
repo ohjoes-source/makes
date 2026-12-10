@@ -257,7 +257,8 @@ function openSheet() {
     ${m === "walk" ? `<div class="grp"><span>화각 (눈 시야)</span><input type="range" data-k="fov" min="50" max="100" step="1" value="${window.__mfov}" aria-label="화각"><p class="sub">넓게 할수록 한 번에 많이 보이고, 좁게 하면 멀미가 덜해요.</p></div>` : ""}
     <div class="grp"><span>둘러보기 감도</span><input type="range" data-k="look" min="0.5" max="2" step="0.1" value="${window.__lookK || 1}" aria-label="둘러보기 감도"></div>
     <button class="it" data-a="bw" aria-pressed="${bw}">흑백 화면<i class="sw"></i></button>
-    <button class="it" data-a="fs">${canFull() ? (document.fullscreenElement ? "전체 화면 끄기" : "전체 화면으로") : "홈 화면에 추가"}<small>${canFull() ? "주소창 · 탭을 가려요" : "주소창 없이 앱처럼 열려요"}</small></button>`;
+    <button class="it" data-a="fs">${canFull() ? (document.fullscreenElement ? "전체 화면 끄기" : "전체 화면으로") : "홈 화면에 추가"}<small>${canFull() ? "주소창 · 탭을 가려요" : "주소창 없이 앱처럼 열려요"}</small></button>
+    <p class="ver">판 ${window.__MVER || "-"}</p>`;
   sheet.classList.add("on");
 }
 const closeSheet = () => sheet.classList.remove("on");
@@ -398,7 +399,31 @@ if (!standalone()) {
   hint.addEventListener("click", () => showA2HS(true)); home.append(hint);
   setTimeout(() => showA2HS(false), 900);                                   // QR 로 들어오면 바로 (닫으면 이 탭에서는 다시 안 뜸)
 }
-try { navigator.serviceWorker?.register("sw.js").catch(() => {}); } catch { /* 아티팩트 틀 등 */ }
+// 새 판: 앱을 다시 열거나 돌아올 때마다 확인 → 새 판이 오면 처음 화면이면 바로 새로 고침, 체험 중이면 알림
+(() => {
+  const SWC = navigator.serviceWorker; if (!SWC) return;
+  const had = !!SWC.controller; let done = false;
+  const go = (v) => {                                                      // 같은 판으로 두 번은 안 감 (되풀이 방지)
+    const k = "m-upd-" + (v || "sw"); if (ssget(k)) return false; ssset(k, 1);
+    const q = new URLSearchParams(location.search); q.set("r", v || Date.now().toString(36));
+    location.replace(location.pathname + "?" + q + location.hash); return true; };
+  const fresh = (v) => { if (done) return; done = true;
+    if (!booted) { go(v); return; }
+    const t = document.createElement("button"); t.className = "mupd"; t.textContent = "새 판이 있어요 — 눌러서 다시 열기";
+    t.addEventListener("click", () => { if (!go(v)) location.reload(); }); document.body.append(t); };
+  try { SWC.register("sw.js", { updateViaCache: "none" }).then((reg) => {
+    const chk = () => reg.update().catch(() => {});
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") chk(); });
+    window.addEventListener("pageshow", chk); setInterval(chk, 5 * 60e3);
+  }).catch(() => {}); } catch { /* 아티팩트 틀 등 */ }
+  SWC.addEventListener("controllerchange", () => { if (had) fresh(); });
+  // 서비스 워커가 생기기 전에 받은 옛 판(홈 화면 아이콘) — 첫 화면의 판 번호를 서버 것과 견줌
+  const byIndex = () => fetch("index.html", { cache: "no-store" }).then((r) => r.text()).then((h) => {
+    const v = (h.match(/__MVER\s*=\s*"([0-9a-f]+)"/) || [])[1];
+    if (v && window.__MVER && v !== window.__MVER) fresh(v);
+  }).catch(() => {});
+  byIndex(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") byIndex(); });
+})();
 
 // ── 플랫폼 평면 미리보기 → 확정하면 출발 ──
 const pv = document.createElement("div"); pv.id = "mpv"; pv.setAttribute("role", "dialog"); platPg.append(pv);
