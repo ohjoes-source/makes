@@ -182,7 +182,9 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
   // 켜로 쌓은 외피의 계단 무늬 (2026-12-09 사용자: 벽 · 슬래브 · 보가 한 덩어리가 아니라 층층이 쌓인 것처럼 보임) — 속 빈 외피(shell)와 그 위 실내 마감(finish)은
   //   높이 0.1m 켜로 잘라 쌓아 만든 것이라 기운 · 굽은 면이 계단이 됨. 꼭짓점마다 둘레 0.45m 안의 같은 쪽 면(반대쪽 = 벽 반대 면은 뺌) 방향을 넓이로 평균해 매끈한 면 방향으로
   const KIND_PO = { finish: -3, skin: -2, wall: -1, objects: 1, shell: 2 };   // 겹친 면 앞뒤: 실내 마감 → 원본 겉면 → 벽 → (가구 · 판 0) → 원본 객체 → 속 빈 외피
-  const SMOOTH_KINDS = new Set(new URLSearchParams((window.__MQ ?? location.search)).get("deter") === "1" ? ["shell", "finish"] : []);   /* 기본 끔 — C동 둥근 벽에 얼룩이 생겨서. 모형(interior_glb)을 고치는 것이 맞음. 주소 ?deter=1 = 화면에서 펴 보기 (2026-12-09) */
+  const SMOOTH_KINDS = new Set(new URLSearchParams((window.__MQ ?? location.search)).get("deter") === "1" ? ["shell", "finish"] : []);
+  const SMOOTH_DONGS = new Set(new URLSearchParams((window.__MQ ?? location.search)).get("deter") === "0" ? [] : ["B"]);   /* 둥지(B)만 켬 — 0.1m 켜 외피가 가까이서 가로 줄 · 톱니 가장자리로 보였음 (2026-12-10). 주소 ?deter=0 = 끔 */
+  const smoothK = (d, k) => SMOOTH_KINDS.has(k) || (SMOOTH_DONGS.has(d) && (k === "shell" || k === "finish"));   /* 기본 끔 — C동 둥근 벽에 얼룩이 생겨서. 모형(interior_glb)을 고치는 것이 맞음. 주소 ?deter=1 = 화면에서 펴 보기 (2026-12-09) */
   // 켜 계단 펴기: 켜 하나(0.1m) 높이의 세로 면(챌판) 위 · 아래 끝 점을 그 가운데 높이로 모음 → 디딤판이 비스듬한 면으로 이어짐 (챌판은 납작해짐)
   //   위나 아래로만 짧은 세로 면이 붙은 점만 (긴 벽 · 위아래로 이어지는 벽 · 수평 판 가운데는 그대로) — 많이 옮겨도 켜 높이의 절반(5cm)
   function deterrace(geo, H = 0.13) {
@@ -418,7 +420,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         if (kind === "cap" || (meta.ride && o.material.name === "ground")) continue;                                          // 층 사이 덮개 = 보기 화면의 층 분해에서만 쓰는 것 — 여기서 그리면 계단 구멍 · 트인 곳을 막음 (2026-12-08 A동 4 → 5층 계단)
         kinds[kind] = (kinds[kind] || 0) + 1;
         if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
-        const sm = SMOOTH_KINDS.has(kind); if (sm) smoothNormals(o.geometry);
+        const sm = smoothK(d, kind); if (sm) smoothNormals(o.geometry);
         const m = makeMat(o.material, meta.materials?.[o.material.name]); m.side = THREE.DoubleSide; mats.push(m); o.layers.enable(PROBE_LAYER); m.userData.smooth = sm;
         triplanar(m, meta.materials?.[m.name]);
         if (m.opacity < 1 || m.transparent || kind === "glass") { m.transparent = true; m.depthWrite = false; noEdge(m); }
@@ -800,7 +802,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         sh.fragmentShader = "varying float vOpen;\n" + sh.fragmentShader.replace(frag, "if ( vOpen < 0.0 ) discard;\n" + frag); if (lit) { sh.uniforms.uOpenLamp = U.uLamp; sh.fragmentShader = "uniform float uOpenLamp; uniform float uOpenK;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb * ( vec3( 0.84, 0.93, 1.06 ) * ( 0.17 + 0.15 * max( 0.0, dot( normal, normalize( vec3( 0.35, 0.8, 0.45 ) ) ) ) ) * uOpenLamp + 0.16 * ( 1.0 - uOpenLamp ) ) * uOpenK;\n#include <opaque_fragment>"); } }; m.customProgramCacheKey = () => (key ? key.call(m) : "") + "|open"; return m; };
     const depth = cutIt(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), "#include <clipping_planes_fragment>");
     glb.traverse((o) => { if (!o.isMesh) return; const q = o.name.split("__"), kind = (q[1] || "objects").replace(/_\d+$/, ""), n = /^L(\d+)$/.exec(q[0]); if (kind === "cap" || o.material.name === "light") return;
-      const lv = n && LV.some((l) => l.i === +n[1]) ? +n[1] : LV[LV.length - 1].i, k = lv + "|" + o.material.name + (kind === "glass" ? "|g" : "") + (SMOOTH_KINDS.has(kind) ? "|s" : ""); if (SMOOTH_KINDS.has(kind)) smoothNormals(o.geometry); (by.get(k) || by.set(k, []).get(k)).push(o); });
+      const lv = n && LV.some((l) => l.i === +n[1]) ? +n[1] : LV[LV.length - 1].i, k = lv + "|" + o.material.name + (kind === "glass" ? "|g" : "") + (smoothK(d, kind) ? "|s" : ""); if (smoothK(d, kind)) smoothNormals(o.geometry); (by.get(k) || by.set(k, []).get(k)).push(o); });
     const levels = LV.map((l) => { const g = new THREE.Group(); g.name = `L${l.i}`; G.add(g); return { i: l.i, fl: l.fl, name: l.name, g }; });
     let cnt = 0, tris = 0, tf = performance.now();
     for (const [k, list] of by) {
