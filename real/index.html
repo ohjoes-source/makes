@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<title>Makes 360</title>
+<meta name="theme-color" content="#0e1a22">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@700&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+:root { --ink: #0e1a22; --glass: rgba(14, 26, 34, .72); --glass2: rgba(12, 22, 29, .95); --rail: #ef6060; --paper: #f2efe8; --dim: rgba(242, 239, 232, .66); --line: rgba(242, 239, 232, .18);
+  --ui: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; --disp: "Hahmlet", "IBM Plex Sans KR", "Apple SD Gothic Neo", serif;
+  --sl: max(14px, env(safe-area-inset-left, 0px)); --sr: max(14px, env(safe-area-inset-right, 0px)); --st: max(12px, env(safe-area-inset-top, 0px)); --sb: max(12px, env(safe-area-inset-bottom, 0px)); }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--ink); color: var(--paper); font: 15px/1.5 var(--ui); word-break: keep-all; overscroll-behavior: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:is(button, a):focus-visible { outline: 2px solid var(--rail); outline-offset: 2px; }
+[hidden] { display: none !important; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+canvas.drag { cursor: grabbing; }
+.top { position: fixed; z-index: 5; top: 0; left: 0; right: 0; padding: var(--st) var(--sr) 34px var(--sl); display: flex; align-items: flex-start; gap: 10px; pointer-events: none;
+  background: linear-gradient(rgba(8, 15, 20, .6), rgba(8, 15, 20, 0)); }
+.top > * { pointer-events: auto; }
+.top .nm { flex: 1; min-width: 0; pointer-events: none; text-shadow: 0 1px 8px rgba(0, 0, 0, .5); }
+.top .nm b { display: block; font: 700 clamp(20px, 5vw, 26px)/1.2 var(--disp); letter-spacing: -.01em; }
+.top .nm span { display: block; font-size: 13.5px; color: rgba(242, 239, 232, .88); margin-top: 3px; max-width: 34em; }
+.rb { flex: none; min-width: 44px; height: 44px; padding: 0 14px; border-radius: 22px; background: var(--glass); border: 1px solid var(--line); display: grid; place-items: center; font-size: 14px; font-weight: 600; text-decoration: none; color: var(--paper); }
+.rb svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.rb.ic { padding: 0; width: 44px; }
+.rb[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+.bot { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: 34px var(--sr) var(--sb) var(--sl); display: flex; align-items: center; gap: 8px; pointer-events: none;
+  background: linear-gradient(rgba(8, 15, 20, 0), rgba(8, 15, 20, .55)); }
+.bot > * { pointer-events: auto; }
+.bot .sp { flex: 1; pointer-events: none; }
+.seg { display: flex; background: var(--glass); border: 1px solid var(--line); border-radius: 22px; padding: 3px; }
+.seg button { height: 36px; padding: 0 13px; border-radius: 18px; font-size: 13.5px; font-weight: 600; color: var(--dim); white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--paper); color: var(--ink); }
+#mk { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+.mk { position: absolute; left: 0; top: 0; pointer-events: auto; display: flex; flex-direction: column; align-items: center; min-width: 44px; will-change: transform; transition: opacity .25s; }
+.mk i { display: block; width: 18px; height: 18px; border-radius: 50%; background: var(--rail); border: 3px solid #fff; box-shadow: 0 1px 10px rgba(0, 0, 0, .45); }
+.mk u { display: block; width: 1.5px; height: 20px; background: rgba(255, 255, 255, .85); }
+.mk em { font-style: normal; font-size: 12.5px; font-weight: 600; white-space: nowrap; background: var(--glass); border-radius: 3px; padding: 4px 9px; }
+#sheet { position: fixed; z-index: 10; inset: 0; background: rgba(6, 12, 16, .5); opacity: 0; pointer-events: none; transition: opacity .22s; }
+#sheet.on { opacity: 1; pointer-events: auto; }
+#sheet .pane { position: absolute; left: 0; right: 0; bottom: 0; max-height: 84%; overflow-y: auto; overscroll-behavior: contain; background: var(--glass2); padding: 18px var(--sr) calc(var(--sb) + 14px) var(--sl); transform: translateY(24px); transition: transform .25s cubic-bezier(.2, .7, .2, 1); }
+#sheet.on .pane { transform: none; }
+#sheet h2 { font: 700 20px/1.2 var(--disp); margin: 20px 0 10px; } #sheet h2:first-child { margin-top: 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 10px; }
+.cd { text-align: left; min-width: 0; } .cd img, .cd .im { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #1a2a34; border-radius: 3px; }
+.cd b { display: block; font-size: 13.5px; font-weight: 600; margin-top: 6px; } .cd small { display: block; font-size: 12px; color: var(--dim); }
+.cd.cur img { outline: 2px solid var(--rail); outline-offset: 2px; }
+#sheet .x { position: sticky; float: right; top: 0; z-index: 2; }
+#home { position: fixed; z-index: 8; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; padding: var(--st) var(--sr) calc(var(--sb) + 18px) var(--sl); background: linear-gradient(rgba(8, 15, 20, .25), rgba(8, 15, 20, 0) 35%, rgba(8, 15, 20, .82)); transition: opacity .4s; }
+#home.off { opacity: 0; pointer-events: none; }
+body:has(#home:not(.off)) :is(.top, .bot, #mk) { display: none; }
+#home h1 { font: 700 clamp(38px, 11vw, 64px)/1.02 var(--disp); letter-spacing: -.02em; margin: 0; text-shadow: 0 2px 20px rgba(0, 0, 0, .35); }
+#home p { margin: 8px 0 0; font-size: 15px; max-width: 30em; color: rgba(242, 239, 232, .92); text-wrap: balance; }
+#home .go { display: grid; gap: 10px; grid-template-columns: 1fr 1fr; max-width: 560px; }
+#home .go button { min-height: 60px; padding: 10px 16px; text-align: left; background: var(--glass2); border-top: 4px solid var(--rail); border-radius: 0 0 3px 3px; }
+#home .go button b { display: block; font-size: 16px; } #home .go button small { font-size: 12.5px; color: var(--dim); }
+#home .bk { position: absolute; top: var(--st); left: var(--sl); }
+#film { position: fixed; z-index: 12; inset: 0; background: #05090c; display: flex; flex-direction: column; }
+#film video { flex: 1; min-height: 0; width: 100%; background: #000; object-fit: contain; }
+#film .hd { display: flex; align-items: center; gap: 10px; padding: var(--st) var(--sr) 10px var(--sl); } #film .hd b { flex: 1; font: 700 19px/1.2 var(--disp); }
+#film .ch { display: flex; gap: 8px; overflow-x: auto; padding: 10px var(--sr) var(--sb) var(--sl); scrollbar-width: none; } #film .ch::-webkit-scrollbar { display: none; }
+#film .ch button { flex: 0 0 132px; text-align: left; } #film .ch img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 3px; display: block; background: #16232c; } #film .ch span { display: block; font-size: 12.5px; font-weight: 600; margin-top: 5px; }
+#film .ch button.cur img { outline: 2px solid var(--rail); outline-offset: 2px; }
+@media (orientation: landscape) and (max-height: 520px) { #film .hd { position: absolute; z-index: 2; left: 0; right: 0; background: linear-gradient(rgba(0,0,0,.6), transparent); } #film .ch { display: none; } #home .go { max-width: 480px; } .top .nm span { max-width: 26em; } }
+#bar { position: fixed; z-index: 6; left: 0; top: 0; height: 3px; width: 0; background: var(--rail); transition: width .2s, opacity .4s; }
+#err { position: fixed; z-index: 20; left: var(--sl); right: var(--sr); bottom: 90px; background: var(--glass2); padding: 12px 16px; border-left: 4px solid var(--rail); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style></head><body>
+<canvas id="c" aria-label="360도 장면. 끌어서 둘러봅니다"></canvas>
+<div id="mk"></div><div id="bar"></div>
+<div class="top"><button class="rb" id="bHome">처음</button><div class="nm"><b id="tt"></b><span id="ds"></span></div>
+  <button class="rb ic" id="bSnd" aria-pressed="false" aria-label="소리"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4Z"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.6 6.5a8 8 0 0 1 0 11"/></svg></button>
+  <button class="rb ic" id="bGyr" hidden aria-pressed="false" aria-label="휴대폰을 움직여 둘러보기"><svg viewBox="0 0 24 24"><rect x="8" y="5" width="8" height="14" rx="1.6"/><path d="M4.5 8.5a6 6 0 0 0 0 7M19.5 8.5a6 6 0 0 1 0 7"/></svg></button></div>
+<div class="bot"><div class="seg" id="seg" role="group" aria-label="시간"></div><span class="sp"></span><button class="rb" id="bFilm">영상</button><button class="rb" id="bList">장소 고르기</button></div>
+<div id="home"><a class="rb bk" id="back" href="../">Makes</a><div><h1>Makes 360</h1><p>발표 화면 그대로의 화질로 브릿지와 바다, 마을을 둘러봐요. 손가락으로 끌면 고개가 돌아가요.</p></div>
+  <div class="go"><button id="go"><b>360°로 둘러보기</b><small id="goN"></small></button><button id="goF"><b>여정 영상 보기</b><small id="goV"></small></button></div></div>
+<div id="sheet" role="dialog" aria-label="장소 고르기"><div class="pane"></div></div>
+<div id="film" hidden><div class="hd"><b id="fT"></b><button class="rb" id="fX">닫기</button></div><video id="vd" controls playsinline preload="metadata"></video><div class="ch" id="fC"></div></div>
+<div id="err" hidden></div>
+<script>
+(async () => {
+  const $ = (i) => document.getElementById(i), D = await (await fetch("data.json?v=" + Date.now().toString(36).slice(0, 5))).json(), S = D.spots, BY = Object.fromEntries(S.map((s) => [s.id, s])), TN = { d: "낮", s: "해 질 녘", n: "밤" };
+  const cv = $("c"), gl = cv.getContext("webgl2", { antialias: false, alpha: false }) || cv.getContext("webgl", { antialias: false, alpha: false });
+  if (!gl) { $("err").hidden = false; $("err").textContent = "이 브라우저에서는 360° 장면을 그릴 수 없어요. 영상은 볼 수 있어요."; }
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
+  let pr, U = {};
+  function init() {
+    pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, "attribute vec2 p; varying vec2 v; void main(){ v=p; gl_Position=vec4(p,0.,1.); }"));
+    gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, "precision highp float; varying vec2 v; uniform samplerCube A,B; uniform mat3 M; uniform vec2 T; uniform float K,Z; void main(){ vec3 d=M*vec3(v*T,-1.); vec3 e=M*vec3(v*T*Z,-1.); gl_FragColor=vec4(mix(textureCube(A,e).rgb,textureCube(B,d).rgb,K),1.); }"));
+    gl.linkProgram(pr); gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    const a = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0); for (const k of "ABMTKZ") U[k] = gl.getUniformLocation(pr, k); gl.uniform1i(U.A, 0); gl.uniform1i(U.B, 1);
+  }
+  if (gl) init();
+  const img = (u) => new Promise((r, j) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => j(new Error(u)); i.src = u; });
+  const cube = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_CUBE_MAP, t); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR); return t; };
+  const face = (t, i, src) => { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_CUBE_MAP, t); gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src); };
+  const small = Math.min(gl ? gl.getParameter(gl.MAX_CUBE_MAP_TEXTURE_SIZE) : 0, (navigator.deviceMemory || 8) <= 2 ? 1024 : 2048) < 2048;
+  // 장면 하나 = 미리보기(작은 띠)로 바로 보이고, 큰 여섯 면이 오면 바뀜
+  async function load(id, tm, on) {
+    const t = cube(), st = await img(`p/${id}_${tm}_p.jpg?v=${D.ver}`), c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+    for (let i = 0; i < 6; i++) { g.drawImage(st, -i * 128, 0); face(t, i, c); }
+    const order = facesBySight(), ims = []; let n = 0; const full = Promise.all(order.map(async (i) => { ims[i] = await img(`p/${id}_${tm}_${i}.webp?v=${D.ver}`); on?.(++n / 6); }));
+    return { t, up: async () => { await full; const t2 = cube(), N = small ? 1024 : 2048; for (let i = 0; i < 6; i++) { let s = ims[i]; if (small) { c.width = c.height = N; g.drawImage(s, 0, 0, N, N); s = c; } else if (s.decode) { try { await s.decode(); } catch { /* */ } } face(t2, i, s); ims[i] = null; await new Promise((r) => requestAnimationFrame(r)); } gl.deleteTexture(t); return t2; } };
+  }
+  const facesBySight = () => { const d = dir(); return [0, 1, 2, 3, 4, 5].sort((a, b) => dot(AX[b], d) - dot(AX[a], d)); };
+  const AX = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  let yaw = 0, pitch = 0, fov = 72, vy = 0, vp = 0, cur = null, A = null, B = null, K = 1, Z = 1, fade = null, spin = true, dirty = true, q = null, qy = 0, turn = null, seq = 0;
+  const dir = () => [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+  const yawOf = (v) => Math.atan2(v[0], -v[2]), wrap = (a) => ((a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  function mat() {
+    if (q) { const [x, y, z, w] = q, c = Math.cos(qy), s = Math.sin(qy), m = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y), 2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x), 2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)], o = []; for (let i = 0; i < 9; i += 3) o.push(c * m[i] - s * m[i + 2], m[i + 1], s * m[i] + c * m[i + 2]); return o; }
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch); return [cy, 0, sy, -sy * sp, cp, cy * sp, -sy * cp, -sp, cy * cp];
+  }
+  const size = () => { const r = Math.min(devicePixelRatio || 1, 2.5), w = Math.round(innerWidth * r), h = Math.round(innerHeight * r); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; dirty = true; } };
+  let M = mat(), tx = 1, ty = 1;
+  function draw() {
+    if (!gl || !B) return; gl.viewport(0, 0, cv.width, cv.height); M = mat(); const as = cv.width / cv.height, t = Math.tan(fov * Math.PI / 360); if (as > 1) { tx = t * Math.min(as, 2.2) / 1.35; ty = tx / as; } else { ty = t * 1.02; tx = ty * as; }
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_CUBE_MAP, A || B); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_CUBE_MAP, B);
+    gl.uniformMatrix3fv(U.M, false, M); gl.uniform2f(U.T, tx, ty); gl.uniform1f(U.K, A ? K : 1); gl.uniform1f(U.Z, Z); gl.drawArrays(gl.TRIANGLES, 0, 3); marks();
+  }
+  // 갈 수 있는 곳
+  function links(s) {
+    const IN = "Station 안", dong = (x) => x.g === IN ? x.id[1] : /^p[A-I]2?$/.test(x.id) ? x.id[1] : "", air = s.g === "하늘에서", mine = dong(s), L = []; for (const o of S) { if (o === s) continue;
+      const near = mine && dong(o) === mine; if ((s.g === IN || o.g === IN) && !near) continue; /* 동 안은 그 동 앞 · 그 동 안끼리만 이어짐 */ const v = [o.p[0] - s.p[0], o.p[1] - s.p[1], o.p[2] - s.p[2]], d = Math.hypot(...v); if (d < (near ? 2 : 14)) continue; L.push({ o, near, d: near ? d * .1 : d, v: v.map((x) => x / d) }); }
+    L.sort((a, b) => a.d - b.d); const out = []; for (const l of L) { if (out.length >= (air ? 8 : mine ? 6 : 4) || (!air && l.d > 330)) break; if (out.every((m) => dot(m.v, l.v) < (l.near && m.near ? .992 : air ? .97 : .9))) out.push(l); } return out;
+  }
+  let mks = [];
+  function setMarks(s) { $("mk").textContent = ""; mks = links(s).map((l) => { const b = document.createElement("button"); b.className = "mk"; b.innerHTML = "<em></em><u></u><i></i>"; b.firstChild.textContent = l.o.t; b.onclick = () => go(l.o.id, tmOf, l.v); $("mk").append(b); return { b, v: l.v }; }); }
+  function marks() { for (const m of mks) { const v = m.v, x = M[0] * v[0] + M[1] * v[1] + M[2] * v[2], y = M[3] * v[0] + M[4] * v[1] + M[5] * v[2], z = M[6] * v[0] + M[7] * v[1] + M[8] * v[2]; const on = z < -.15 && !fade; m.b.style.opacity = on ? 1 : 0; m.b.style.pointerEvents = on ? "auto" : "none"; if (on) m.b.style.transform = `translate(${(x / -z / tx * .5 + .5) * innerWidth}px,${(.5 - y / -z / ty * .5) * innerHeight}px) translate(-50%,-100%)`; } }
+  let tmOf = "d";
+  async function go(id, tm, via) {
+    const s = BY[id] || S[0]; if (!s.tm.includes(tm)) tm = s.tm[0]; const me = ++seq, same = cur === s; $("bar").style.opacity = 1; $("bar").style.width = "8%";
+    if (via) turn = { y: yaw + wrap(yawOf(via) - yaw), p: Math.asin(via[1]) * .6, z: 1 };
+    const L = await load(s.id, tm, (k) => { if (me === seq) $("bar").style.width = 8 + k * 92 + "%"; }).catch(() => null);
+    if (me !== seq) { if (L) gl.deleteTexture(L.t); return; } if (!L) { $("err").hidden = false; $("err").textContent = "장면을 받지 못했어요. 연결을 확인하고 다시 골라 주세요."; setTimeout(() => { $("err").hidden = true; }, 4000); return; }
+    $("err").hidden = true; let big = null; const up = L.up(); const first = B == null; if (!first) { big = await up; if (me !== seq) { gl.deleteTexture(big); return; } }
+    A && A !== B && gl.deleteTexture(A); A = B; B = big || L.t; K = 0; fade = { t: performance.now(), ms: first ? 1 : 650, zoom: !!via }; cur = s; tmOf = tm; turn = null;
+    if (!same && !via) { yaw = yawOf(s.v); pitch = Math.max(-.25, Math.min(.3, Math.asin(Math.max(-1, Math.min(1, s.v[1]))) * .8)); if (innerHeight > innerWidth) pitch *= .8; qy = yaw - (q0 ?? 0); } else if (via) pitch *= .4;
+    $("tt").textContent = s.t; $("ds").textContent = s.d || ""; setMarks(s); segs(); snd(); dirty = true; try { history.replaceState(null, "", "#" + s.id + "-" + tm); } catch { /* */ }
+    if (first) { const b = await up; if (me !== seq && B !== L.t) { gl.deleteTexture(b); return; } if (A === L.t) A = null; B = b; dirty = true; }
+    setTimeout(() => { if (me === seq) $("bar").style.opacity = 0; }, 400); preload(s);
+  }
+  function preload(s) { const c = navigator.connection; if (c && (c.saveData || /2g/.test(c.effectiveType || ""))) return; const o = links(s)[0]?.o; if (o) { const t = o.tm.includes(tmOf) ? tmOf : o.tm[0]; new Image().src = `p/${o.id}_${t}_p.jpg?v=${D.ver}`; } }
+  function segs() { $("seg").textContent = ""; $("seg").hidden = cur.tm.length < 2; for (const t of cur.tm) { const b = document.createElement("button"); b.textContent = TN[t]; b.setAttribute("aria-pressed", t === tmOf); b.onclick = () => t !== tmOf && go(cur.id, t); $("seg").append(b); } }
+  function list() { const P = $("sheet").firstElementChild; P.textContent = ""; const x = document.createElement("button"); x.className = "rb x"; x.textContent = "닫기"; x.onclick = shut; P.append(x);
+    for (const g of [...new Set(S.map((s) => s.g))]) { const h = document.createElement("h2"); h.textContent = g; const d = document.createElement("div"); d.className = "grid"; for (const s of S.filter((o) => o.g === g)) { const b = document.createElement("button"), t = s.tm.includes(tmOf) ? tmOf : s.tm[0]; b.className = "cd" + (s === cur ? " cur" : ""); b.innerHTML = `<img loading="lazy" alt="" src="p/${s.id}_${t}_t.jpg?v=${D.ver}"><b></b><small></small>`; b.children[1].textContent = s.t; b.children[2].textContent = [...s.tm].map((k) => TN[k]).join(" · "); b.onclick = () => { shut(); go(s.id, tmOf); }; d.append(b); } P.append(h, d); }
+    $("sheet").classList.add("on"); }
+  const shut = () => $("sheet").classList.remove("on"); $("sheet").onclick = (e) => { if (e.target === $("sheet")) shut(); };
+  $("bList").onclick = list; $("bHome").onclick = () => { $("home").classList.remove("off"); spin = true; }; $("go").onclick = () => { $("home").classList.add("off"); spin = false; };
+  // 손
+  const P = new Map(); let pd = 0;
+  cv.addEventListener("pointerdown", (e) => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); spin = false; vy = vp = 0; turn = null; cv.classList.add("drag"); if (P.size === 2) { const [a, b] = [...P.values()]; pd = Math.hypot(a[0] - b[0], a[1] - b[1]); } });
+  cv.addEventListener("pointermove", (e) => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; P.set(e.pointerId, [e.clientX, e.clientY]); if (P.size === 2) { const [a, b] = [...P.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); fov = Math.max(34, Math.min(95, fov * pd / d)); pd = d; } else { const k = 2 * tx / innerWidth; vy = -dx * k; vp = dy * k; if (q) qy += vy; else { yaw += vy; pitch += vp; } } dirty = true; });
+  for (const n of ["pointerup", "pointercancel"]) cv.addEventListener(n, (e) => { P.delete(e.pointerId); cv.classList.remove("drag"); });
+  cv.addEventListener("wheel", (e) => { e.preventDefault(); fov = Math.max(34, Math.min(95, fov * Math.exp(e.deltaY * .0012))); dirty = true; }, { passive: false });
+  addEventListener("keydown", (e) => { const k = { ArrowLeft: [-.09, 0], ArrowRight: [.09, 0], ArrowUp: [0, .07], ArrowDown: [0, -.07] }[e.key]; if (k && $("film").hidden) { yaw += k[0]; pitch += k[1]; spin = false; dirty = true; } if (e.key === "Escape") { shut(); film(null); } });
+  // 휴대폰 방향
+  let q0 = null; const gyr = $("bGyr"); if (window.DeviceOrientationEvent && matchMedia("(pointer: coarse)").matches) gyr.hidden = false;
+  const ori = (e) => { if (e.alpha == null) return; const r = Math.PI / 360, x = e.beta * 2 * r, y = e.alpha * 2 * r, z = -e.gamma * 2 * r, o = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180, c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2), s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2); let a = [s1 * c2 * c3 + c1 * s2 * s3, c1 * s2 * c3 - s1 * c2 * s3, c1 * c2 * s3 - s1 * s2 * c3, c1 * c2 * c3 + s1 * s2 * s3];
+    const mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]]; a = mul(a, [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]); a = mul(a, [0, 0, Math.sin(-o / 2), Math.cos(-o / 2)]);
+    const f = [-(2 * (a[0] * a[2] + a[3] * a[1])), 0, -(1 - 2 * (a[0] * a[0] + a[1] * a[1]))], h = Math.atan2(f[0], -f[2]); if (q0 == null) { qy = yaw - h; } q0 = h; q = a; dirty = true; };
+  gyr.onclick = async () => { if (q0 != null || gyr.getAttribute("aria-pressed") === "true") { removeEventListener("deviceorientation", ori); yaw = q0 + qy; pitch = 0; q = null; q0 = null; gyr.setAttribute("aria-pressed", "false"); dirty = true; return; } try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== "granted") return; } catch { return; } spin = false; addEventListener("deviceorientation", ori); gyr.setAttribute("aria-pressed", "true"); };
+  // 소리
+  const au = new Audio(); au.loop = true; let sOn = false; function snd() { if (!sOn || !cur) { au.pause(); return; } const f = "a/" + (tmOf === "n" ? "night" : cur.sea ? "sea" : "land") + ".mp3"; if (!au.src.endsWith(f)) au.src = f; au.volume = .6; au.play().catch(() => {}); }
+  $("bSnd").onclick = () => { sOn = !sOn; $("bSnd").setAttribute("aria-pressed", sOn); snd(); };
+  // 영상
+  const vd = $("vd"); function film(i) { if (i == null) { vd.pause(); $("film").hidden = true; return; } const F = D.films[i]; $("film").hidden = false; au.pause(); $("fT").textContent = F.t; vd.poster = "v/" + F.id + ".jpg?v=" + D.ver; vd.src = "v/" + F.id + ".mp4?v=" + D.ver; vd.play().catch(() => {}); [...$("fC").children].forEach((b, k) => { b.classList.toggle("cur", k === i); if (k === i) b.scrollIntoView({ block: "nearest", inline: "center" }); }); vd.onended = () => { if (D.films[i + 1]) film(i + 1); }; }
+  D.films.forEach((F, i) => { const b = document.createElement("button"); b.innerHTML = `<img loading="lazy" alt="" src="v/${F.id}.jpg?v=${D.ver}"><span></span>`; b.lastChild.textContent = F.t; b.onclick = () => film(i); $("fC").append(b); });
+  $("bFilm").hidden = $("goF").hidden = !D.films.length; $("bFilm").onclick = $("goF").onclick = () => film(0); $("fX").onclick = () => { film(null); snd(); };
+  $("goN").textContent = S.length + "곳, 낮과 밤"; $("goV").textContent = "플랫폼을 타고 " + Math.round(D.films.reduce((a, f) => a + f.s, 0) / 60) + "분";
+  const h = /^#(\w+)-([dsn])$/.exec(location.hash); if (h && BY[h[1]]) { $("home").classList.add("off"); spin = false; } if (location.hash === "#film") film(0);
+  let last = performance.now(); (function loop(t) { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000); last = t; size();
+    if (spin && !q) { yaw += dt * .045; dirty = true; }
+    if (!P.size && (Math.abs(vy) > 1e-4 || Math.abs(vp) > 1e-4)) { const k = Math.exp(-dt * 4.2); if (q) qy += vy; else { yaw += vy; pitch += vp; } vy *= k; vp *= k; dirty = true; }
+    if (turn) { const k = 1 - Math.exp(-dt * 5); if (!q) { yaw += (turn.y - yaw) * k; pitch += (turn.p - pitch) * k; } dirty = true; }
+    pitch = Math.max(-1.45, Math.min(1.45, pitch));
+    if (fade) { const k = Math.min(1, (t - fade.t) / fade.ms); K = k * k * (3 - 2 * k); Z = fade.zoom ? 1 - K * .35 : 1; if (k >= 1) { if (A && A !== B) gl.deleteTexture(A); A = null; fade = null; Z = 1; } dirty = true; }
+    if (dirty) { dirty = false; draw(); } })(last);
+  cv.addEventListener("webglcontextlost", (e) => e.preventDefault()); cv.addEventListener("webglcontextrestored", () => { init(); A = B = null; go(cur.id, tmOf); });
+  window.__pv = { go, get st() { return { id: cur?.id, tm: tmOf, yaw, pitch, fov, marks: mks.length }; }, set: (y, p, f) => { yaw = y; pitch = p; if (f) fov = f; spin = false; dirty = true; } };
+  if (gl) go(h && BY[h[1]] ? h[1] : "air2", h ? h[2] : "d");
+})();
+</script></body></html>
