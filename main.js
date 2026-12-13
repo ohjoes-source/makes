@@ -919,7 +919,20 @@ async function boot() {
   window.__exp = expr; window.__plat = plat;
   // 이동 중 '플랫폼 알아가기' 글 · 승강기 문 (tour.js 의 구간 대본)
   const flyCap = Object.assign(document.createElement("div"), { id: "flyCap", className: "hud" }); document.body.append(flyCap); let flyKey = "";
-  function flyFx(i, u, L) { const c = mode === "tour" ? (L?.caps || []).find((q) => u >= q[0] && u < q[1]) : null, key = c ? c[2] : ""; if (key !== flyKey) { flyKey = key; if (c) flyCap.innerHTML = `<b>${c[2]}</b><span>${c[3] || ""}</span>`; flyCap.classList.toggle("on", !!c); } const cs = L?.caps, on = mode === "tour" && L?.plans && cs?.length && u >= cs[0][0] - 0.01 && u < cs[cs.length - 1][1] + 0.01; planCard.set(on ? L.plans : null, c?.[4] || ""); }
+  // E → F 이동 (2026-12-13 사용자): 글에 맞춰 플랫폼 단면 → 코어 단면을 투시로 — 카메라 근평면을 플랫폼 한가운데까지 밀어 자르고 잘린 속을 칠함 (sysscene 과 같은 방식, 빛 · 자르는 면 안 더함), 코어 때 승강기 칸이 9 m 오름
+  const fCut = { k: 0, lift: 0, was: false, cab: null, y0: 0 }, _fcW = new THREE.Vector3(), _fcD = new THREE.Vector3(), _fcHz = [0, 0, 10, 60];
+  const fcS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  function fCutSet(i, u) { const on = mode === "tour" && stops[i]?.dong === "F"; fCut.k = on ? fcS(0.13, 0.22, u) * (1 - fcS(0.63, 0.7, u)) : 0; fCut.lift = on ? fcS(0.43, 0.61, u) * (1 - fcS(0.66, 0.7, u)) : 0; }
+  function fCutApply() {
+    if (mode !== "tour" || tour.state.phase !== "travel") fCut.k = fCut.lift = 0;
+    if (fCut.k < 0.001 && fCut.lift < 0.001) { if (fCut.was) { fCut.was = false; env.U.uCutFill.value = 0; post.opts.cutHaze = null; if (fCut.cab) fCut.cab.position.y = fCut.y0; fCut.cab = null; if (mode === "tour") { tvNear = null; tourViewCam(); } } return; }
+    if (!fCut.was) { fCut.was = true; fCut.cab = house.getObjectByName("주거동 승강기 칸"); fCut.y0 = fCut.cab ? fCut.cab.position.y : 0; }
+    if (fCut.cab) fCut.cab.position.y = fCut.y0 + 9 * fCut.lift;
+    house.getWorldPosition(_fcW); camera.getWorldDirection(_fcD); const dd = _fcD.dot(_fcW.clone().sub(camera.position)), base = 0.25;
+    const nr = base + (Math.max(base, dd - 0.3) - base) * fCut.k; if (Math.abs(camera.near - nr) > 1e-3) { camera.near = nr; camera.updateProjectionMatrix(); }
+    env.U.uCutFill.value = fCut.k; env.U.uCutAt.value.set(_fcW.x, _fcW.y - 3, _fcW.z, 26);
+    _fcHz[0] = 0.24 * fCut.k; _fcHz[1] = nr; post.opts.cutHaze = _fcHz; post.opts.cutDir = _fcD; post.opts.cutHazeCol = env.U.uFogColor.value; }
+  function flyFx(i, u, L) { fCutSet(i, u); const c = mode === "tour" ? (L?.caps || []).find((q) => u >= q[0] && u < q[1]) : null, key = c ? c[2] : ""; if (key !== flyKey) { flyKey = key; if (c) flyCap.innerHTML = `<b>${c[2]}</b><span>${c[3] || ""}</span>`; flyCap.classList.toggle("on", !!c); } const cs = L?.caps, on = mode === "tour" && L?.plans && cs?.length && u >= cs[0][0] - 0.01 && u < cs[cs.length - 1][1] + 0.01; planCard.set(on ? L.plans : null, c?.[4] || ""); }
   const planCard = createPlanCard({ camera, house, url: "/data/발표/구운빛/플랫폼평면.json", log });
   // 플랫폼 타입: G동에서 두 번째 · I동에서 세 번째 타입으로 (멈춰서 동을 보는 동안 바뀜), 앞으로 돌아가면 다시
   let platAt = 0;
@@ -1180,8 +1193,9 @@ async function boot() {
     plat.sky(); platType(); expr.update(dt); if (!(mode === "tour" && tour.state.phase === "travel")) flyFx(-1, 0, null); if (mode === "ride" && ride.view === 3 && ride.unit?.main && plat.ready()) { if (!plat.walk.on) plat.start(); plat.step(dt); } document.body.classList.toggle("inplat", mode === "exp" || (mode === "ride" && ride.view === 3 && !(tour.state.phase === "hold" && tour.state.t < 7)));
     phEdit.update(dt);                                                        // 실사 사진 각도 잡기 (단추 보이기 · 잡는 중이면 카메라를 손으로)
     if (phEdit.active()) { /* 투어는 멈춤 */ }
-    else if (mode === "tour" || (mode === "ride" && ride.unit?.main && ride.view === 1)) { tour.update(dt); if (mode === "tour") tourViewCam(); }
+    else if (mode === "tour" || (mode === "ride" && ride.unit?.main && ride.view === 1)) { tour.update(dt); if (mode === "tour") tourViewCam(); fCutApply(); }
     else { const cp = camera.position.clone(), cq = camera.quaternion.clone(); tour.update(dt); camera.position.copy(cp); camera.quaternion.copy(cq); }
+    if (fCut.was && mode !== "tour") fCutApply();
     resident.update(dt);
     gGlow?.update();
     hud.more(mode === "walk" || mode === "ride" || (mode === "tour" && (tour.state.phase !== "hold" || !stops[tour.state.stop]?.photo || tour.state.photoOut)));

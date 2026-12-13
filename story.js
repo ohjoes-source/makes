@@ -86,7 +86,8 @@ body.st-on .hud { opacity: 0 !important; }
 #story .st-card.diag.wide .st-diag { left: 50%; top: 9vh; transform: translateX(-50%); width: min(90vw, 140vh); aspect-ratio: 1600 / 780; }
 #story .st-card.diag.wide .st-text { position: absolute; left: 5vw; right: 5vw; bottom: 5.5vh; flex: none; max-width: none; display: flex; align-items: baseline; gap: 2.6vw; }
 #story .st-card.diag.wide .st-main { font-size: clamp(20px, 1.9vw, 34px); white-space: nowrap; }
-#story .st-card.diag.wide .st-sub { font-size: clamp(13px, .95vw, 17px); margin: 0; }
+#story .st-card.diag.wide .st-main { flex: none; max-width: none; width: auto; }
+#story .st-card.diag.wide .st-sub { font-size: clamp(13px, .95vw, 17px); margin: 0; flex: 1 1 0; min-width: 0; position: relative; padding-top: 10px; }   /* (긴 주장 글이 설명 위로 겹치던 것 — 2026-12-13) */
 #story .st-card.diag.done .st-diag .a, #story .st-card.diag.done .st-diag .dr { animation-duration: .01s; animation-delay: 0s; }
 @keyframes st-dga { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes st-dgd { to { stroke-dashoffset: 0; } }
