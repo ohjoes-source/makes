@@ -107,6 +107,14 @@ window.__mray = (ox, oy, oz, dx, dy, dz, far) => {
   }
   return best;
 };
+// 고른 모양의 삼각형 (플랫폼 지역 좌표 = world.js houseObject 와 같게 (x, z, −y)) — 승강기 · 회전계단 · 등 · 루버 · 날개는 뺌 (구운 모형의 부딪힘 규칙과 같게)
+const COL_SKIP = /밑면 목재 살|목재 루버|레일연결부|회전축|회전계단|엘리베이터|등$/;
+function colOf(mesh) {
+  let n = 0; for (const it of mesh || []) if (!COL_SKIP.test(it.layer || "")) n += it.f.length;
+  const A = new Float32Array(n * 3); let o = 0;
+  for (const it of mesh || []) { if (COL_SKIP.test(it.layer || "")) continue; const v = it.v; for (const f of it.f) { A[o++] = v[f * 3]; A[o++] = v[f * 3 + 2]; A[o++] = -v[f * 3 + 1]; } }
+  return A;
+}
 // 고른 플랫폼 모양을 세계 목록(manifest)에 끼워 넣음 — m/shim.js 가 /api/manifest 를 줄 때 부름
 async function usePlatform(no) {
   const pl = PLATS.find((x) => x.no === no) || PLATS[0];
@@ -118,7 +126,7 @@ async function usePlatform(no) {
       man.house = { ...(man.house || {}), mesh: dat.mesh, confirmed: dat.confirmed, door: dat.door || null };
       const all = man._plat_all || man.platforms || {};
       if (pl.baked && all[pl.baked]) { man.platforms = { [pl.baked]: all[pl.baked] }; window.__KEEP_HOUSE = false; }   // 빛을 구운 실내가 있는 세 타입
-      else { man.platforms = {}; window.__KEEP_HOUSE = true; }                                                // 나머지: 고른 겉모양 그대로 — 구운 실내가 없으니 안 걷기는 없음 (다른 타입의 바닥을 밟게 되어 밖으로 걸어 나갔음, 2026-12-13)
+      else { window.__KEEP_HOUSE = true; window.__mcol = () => colOf(dat.mesh); }                           // 나머지: 고른 겉모양 그대로 · 안 걷기 부딪힘도 고른 모양 (platform.js PATCH — 구운 타입 바닥을 밟아 밖으로 걸어 나갔음, 2026-12-13)
     };
   } catch (e) { console.warn("[휴대폰] 플랫폼 모양을 못 읽음", pl.file, e); }
 }
@@ -126,7 +134,7 @@ async function usePlatform(no) {
 function enter(m) {
   const P = window.__p; mode = m; setHash(`${m}-p${platNo}`);
   P.dongIn?.leaveAll?.();
-  if (m === "ride") { P.tour.jump(0); if (P.ride && !window.__mplat) P.ride.view = 2; P.setMode("ride"); }   // 구운 실내가 없는 타입은 창가에서 시작
+  if (m === "ride") { P.tour.jump(0); if (P.ride) P.ride.view = 3; P.setMode("ride"); }   // 늘 플랫폼 안 (시점 단추 없음 — 2026-12-13 사용자)
   else { P.setMode("walk"); spawnDepot(); }
   lock(); ui();
 }
@@ -185,7 +193,7 @@ let PRESETS = null;
 function afterBoot() {
   const P = window.__p;
   document.body.classList.add("mready");
-  if (mode === "ride" && P.ride && !window.__mplat && P.ride.view === 3) P.ride.view = 2;      // 구운 실내가 없는 타입 = 창가에서 시작 (안 걷기 없음)
+  if (mode === "ride" && P.ride) P.ride.view = 3;                                                // 플랫폼 타기 = 늘 플랫폼 안에서 걷기 (시점 단추 없음 — 2026-12-13 사용자)
   // 내부 모형은 미리 받지 않음 — 플랫폼이 그 동에 멈췄을 때만 (체험하기를 빨리)
   if (P.dongIn) { origPrewarm = P.dongIn.prewarm; P.dongIn.prewarm = async () => false; }
   if (mode === "walk") waitFor(() => P.mode?.() === "walk", 15000).then(() => setTimeout(spawnDepot, 80)).catch(() => null);   // (발표가 처음 자리를 정한 뒤에)
@@ -236,7 +244,6 @@ function moveStick(e) {
   press("ShiftLeft", "Shift", d >= R * 0.98 && ny < -0.6);          // 끝까지 밀면 뛰기 (날 때는 빨리)
 }
 
-const RIDE_VIEWS = ["발판", "따라가기", "창가", "플랫폼 안"];          // main.js RIDE_VIEWS 차례 (C 키)
 const HOLD = { up: ["KeyE", "e"], down: ["KeyQ", "q"] };          // 날기: 누르는 동안 오르내림
 btns.addEventListener("pointerdown", (e) => {
   const b = e.target.closest("button"); if (!b) return; e.preventDefault();
@@ -245,7 +252,6 @@ btns.addEventListener("pointerdown", (e) => {
   if (a === "jump") tap("Space", " ");
   else if (a === "e") tap("KeyE", "e");
   else if (a === "q") tap("KeyQ", "q");
-  else if (a === "view") tap("KeyC", "c");
   else if (a === "next") { if (P?.tour?.state?.phase === "travel") P.tour.next(); else tap("Space", " "); }   // 이동 중 = 한 번에 도착 (발표 화면 키보드는 두 번 눌러야 건너뜀)
   else if (a === "skip") { tap("Space", " "); if (window.__exp?.rev?.on) tap("Space", " "); }
   else if (a === "restart") P?.tour?.jump(0);
@@ -311,16 +317,15 @@ function ui() {
   const rv = P.ride || {}, pl = window.__plat, inP = m === "ride" && rv.view === 3 && !!rv.unit?.main && !!pl?.ready?.();
   if (m === "ride") {
     const sp = P.stops?.[ts.stop];
-    if (!inP && ts.phase !== "travel" && rv.unit) B.push(["e", "플랫폼에서 내리기", ""]);                   // 구운 실내가 없거나 다른 시점 — 플랫폼 옆 브릿지로 (발표 화면 E)
     if (inP && !pl.walk?.anim) { if (pl.atTop?.()) B.push(["e", ts.phase === "travel" ? "멈추면 내릴 수 있어요" : "브릿지에 내리기", ts.phase === "travel" ? "" : "big"], ["q", "플랫폼으로 내려가기", ""]); else if (pl.nearLift?.()) B.push(["e", "승강기 타기", "big"]); }
     if (ts.phase === "hold") {
+      if (window.__exp?.available?.() && sp?.dong) B.push(["exp", `${sp.dong}동 체험하기`, "big"]);       // 동에 멈추면 체험하기 → 승강기 · 도킹 브릿지 → 동 안 (2026-12-13 사용자)
       if (sp?.dong && STORY[sp.dong]) B.push(["story", "스토리 보기", "story"]);
       const last = ts.stop >= (P.stops?.length || 1) - 1;
       B.push(last ? ["next", "전체 모습 보기", ""] : ["next", ts.stop === 0 ? "출발" : "다음 동", ""]);
       if (sp?.dong && !P.dongInfo?.[sp.dong]?.depot && warmed !== sp.dong && origPrewarm) { warmed = sp.dong; origPrewarm(sp.dong).catch?.(() => null); }   // 그 동 내부 모형을 미리 (브릿지에 내려 걸어 들어갈 때)
     } else if (ts.phase === "travel") B.push(["next", "바로 도착", ""]);
     else if (ts.phase === "outro") B.push(["restart", "처음부터", "big"]);
-    B.push(["view", `시점 · ${RIDE_VIEWS[rv.view] ?? ""}`, ""]);
   } else if (m === "exp") B.push(["skip", "건너뛰기", ""]);
   else if (m === "walk") {
     if (window.__exp?.canBack?.()) B.push(["back", "플랫폼으로 돌아가기", "big"]);

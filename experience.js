@@ -8,7 +8,7 @@ export function createExperience({ man = null, stops, walks, house, plat, tour, 
 #exCap{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);z-index:33;color:#fff;font:600 19px/1.4 "Pretendard","Noto Sans KR",system-ui,sans-serif;text-shadow:0 1px 14px rgba(0,0,0,.65);opacity:0;transition:opacity .4s;pointer-events:none}#exCap.on{opacity:1}`; document.head.append(css); document.body.append(fade, cap); let canBack = false;   // 단추 없이 키로만 (2026-12-12 사용자): 투어에서 E = 체험하기 · 체험 중 Enter = 투어로 돌아가기
   const by = {}; for (const w of walks || []) by[w.dong] ||= w.pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
   const S = { on: false, t: 0, d: null, k: -1, from: -1, ready: false, done: false }, P = new THREE.Vector3(), T = new THREE.Vector3(), L = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(house.matrixWorld);
-  const avail = () => { if (getMode() !== "tour" || tour.state.phase !== "hold" || S.on) return null; const sp = stops[tour.state.stop]; return sp && sp.dong && (by[sp.dong] || dongIn.dongs.includes(sp.dong)) ? sp : null; };
+  const avail = () => { if (getMode() !== (window.__MOBILE ? "ride" : "tour") || tour.state.phase !== "hold" || S.on) return null; const sp = stops[tour.state.stop]; return sp && sp.dong && (by[sp.dong] || dongIn.dongs.includes(sp.dong)) ? sp : null; };
   const say = (s) => { cap.textContent = s || ""; cap.classList.toggle("on", !!s); };
   async function start() {
     const sp = avail(); if (!sp || !plat.ready()) return; S.from = tour.state.stop; S.d = sp.dong; S.t = -1; S.ready = S.done = false; S.eye = null; S.side = 0; S.on = true; S.sp = sp; tour.state.paused = true;
@@ -37,7 +37,7 @@ function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(
         if (dk >= 0 && (d === "B" || !(fl > last.y - 0.7) || !inRoom)) dongIn.goto(d, dk); } else dongIn.goto(d, 0); canBack = true; onKeys?.(); setTimeout(() => dongIn.pin?.(null), 2500); hud.toast(dongIn.dongs.includes(d) ? `${d}동 안 — 화면을 눌러 둘러보고 WASD 로 걷기 · 승강기 문 앞에서 숫자 키` : "화면을 눌러 둘러보고 WASD 로 걷기", 5200); };
     if (last) end(); else { fade.style.opacity = "1"; setTimeout(() => { end(); setTimeout(() => { fade.style.opacity = "0"; }, 500); }, 320); }
   }
-  function toTour() { canBack = false; const k = S.from; S.on = false; dongIn.leaveAll?.(); tour.state.paused = false; setMode("tour"); if (k >= 0) tour.jump(k); }
+  function toTour() { canBack = false; const k = S.from; S.on = false; dongIn.leaveAll?.(); tour.state.paused = false; setMode(window.__MOBILE ? "ride" : "tour"); if (k >= 0) tour.jump(k); }
   const cl = new THREE.Vector3(), q = new THREE.Vector3(), side = new THREE.Vector3();
   // ── 체험하기의 역순 (2026-12-10 사용자: 둥지만) — 층 분해 설명이 끝나 층이 다시 조립되면: 1층 로비 → 계단으로 3층 → 캐노피로 나가 도킹 브릿지 → 플랫폼 발판
   //    → 승강기로 플랫폼 안 → 플랫폼이 떠나는 동안 안에서 (tour.departInside). Space = 건너뛰기
@@ -87,8 +87,8 @@ function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(
   const _inv = new THREE.Matrix4();
   function unhidePeople() { for (const q of life?.()?.people || []) if (q.revHid) { q.revHid = false; q.pin = null; } }
   function departPose() { say(""); unhidePeople(); const inv = _inv.copy(house.matrixWorld).invert(), p = P.clone().applyMatrix4(inv), tg = T.clone().applyMatrix4(inv), f = camera.fov; R.on = false;   /* (화각은 투어로 바꾸기 전 값 — 바꾼 뒤 값을 쓰면 68 → 42 → 64도로 출렁였음) */
-    dongIn.leaveAll?.(); dongIn.pin?.(null); setMode("tour"); tour.departInside?.({ P: p.toArray(), T: tg.toArray(), f }); }
-  async function depart() { fade.style.opacity = "1"; await wait(340); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); plat.setLift({ y: 0, low: 0, top: 0 }); setMode("tour"); tour.departInside?.(); await wait(120); fade.style.opacity = "0"; }
+    dongIn.leaveAll?.(); dongIn.pin?.(null); setMode(window.__MOBILE ? "ride" : "tour"); tour.departInside?.({ P: p.toArray(), T: tg.toArray(), f }); }
+  async function depart() { fade.style.opacity = "1"; await wait(340); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); plat.setLift({ y: 0, low: 0, top: 0 }); setMode(window.__MOBILE ? "ride" : "tour"); tour.departInside?.(); await wait(120); fade.style.opacity = "0"; }
   function update(dt) {
     if (getMode() !== "walk" && getMode() !== "exp" && canBack) { canBack = false; tour.state.paused = false; }
     if (R.on) { revStep(dt); return; }

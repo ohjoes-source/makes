@@ -74,6 +74,17 @@ body.st-on .hud { opacity: 0 !important; }
 #story .st-map .tape.a { top: -11px; left: 40px; transform: rotate(-6deg); } #story .st-map .tape.b { bottom: -11px; right: 44px; transform: rotate(-4deg); }
 #story .st-card.mapcard { justify-content: flex-end; padding-right: 5vw; }
 #story .st-card.mapcard .st-text { flex: 0 0 min(32vw, 560px); }
+#story .st-card.diag { justify-content: flex-end; padding-right: 5vw; }
+#story .st-card.diag .st-text { flex: 0 0 min(30vw, 520px); }
+#story .st-diag { position: absolute; left: 4vw; top: 50%; transform: translateY(-50%); width: min(97vh, 58vw); aspect-ratio: 1000 / 860; z-index: 2; }
+#story .st-diag svg { width: 100%; height: 100%; display: block; }
+#story .st-diag text { font-family: "Pretendard", "SUIT", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+#story .st-diag text[font-style="italic"] { font-family: "MakesSerif", "Noto Serif KR", serif; }
+#story .st-diag .a { opacity: 0; animation: st-dga .7s ease var(--d, 0s) forwards; }
+#story .st-diag .dr { stroke-dasharray: 1; stroke-dashoffset: 1; animation: st-dgd var(--t, .8s) ease-in-out var(--d, 0s) forwards; }
+#story .st-card.diag.done .st-diag .a, #story .st-card.diag.done .st-diag .dr { animation-duration: .01s; animation-delay: 0s; }
+@keyframes st-dga { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes st-dgd { to { stroke-dashoffset: 0; } }
 #story .st-map .dr path { stroke-dasharray: var(--L, 2000); stroke-dashoffset: var(--L, 2000); animation: st-draw var(--t, .8s) ease-in-out var(--d, 0s) forwards; }
 @keyframes st-draw { to { stroke-dashoffset: 0; } }
 #story .st-map .pop { transform-box: fill-box; transform-origin: center; animation: st-pop .7s cubic-bezier(.2, 1.5, .4, 1) var(--d, 0s) both; }
@@ -363,6 +374,15 @@ export function createStory({ data, base, hooks }) {
       el.innerHTML = `<div class="st-text">${chap}<div class="st-main"></div></div><div class="st-board">${items}</div>`;
       const end = inkText(el.querySelector(".st-main"), c.text, 0.2);
       return { el, end: Math.max(end, 0.5 + (c.items || []).length * 0.16 + 0.8) };
+    }
+    if (c.kind === "diagram") {                                              // 개념 다이어그램 (발표/다이어그램/*.svg — 선 · 부품이 차례로 나타남, 2026-12-13)
+      el.className = "st-card diag";
+      el.innerHTML = `<div class="st-diag"></div><div class="st-text">${chap}<div class="st-main"></div>${c.sub ? '<div class="st-sub"></div>' : ""}</div>`;
+      const host = el.querySelector(".st-diag");
+      fetch(url(c.svg)).then((r) => (r.ok ? r.text() : "")).then((t) => { if (t.includes("<svg")) host.innerHTML = t.slice(t.indexOf("<svg")); }).catch(() => {});
+      let end = inkText(el.querySelector(".st-main"), c.text, 1.2);
+      if (c.sub) end = inkText(el.querySelector(".st-sub"), c.sub, end - 0.3, 0.03);
+      return { el, end: Math.max(end, c.draw || 4.6) };
     }
     if (c.kind === "map") {
       el.className = "st-card mapcard";
