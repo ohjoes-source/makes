@@ -19,9 +19,10 @@ vec3 windOf( vec3 wp, float h ) {                         // uWindK = 설정의 
 }`;
 
 // 나무 모양 ↔ 그림 카드가 바뀌는 거리 (모양은 uTreeFade.x 부터 14m 에 걸쳐 흩뿌려 사라지고, 카드는 그만큼 나타남) · uTreeCam = 보는 카메라 자리 (그림자 · 반사 패스에서도 같은 값)
-const TU = { uTreeFade: { value: 55 }, uTreeCam: { value: new THREE.Vector3() } };
+//   (2026-12-12 사용자: 자세한 나무가 보이는 거리를 두 배로) 자세한 모양 → uTreeMid 부터 10m 에 걸쳐 → 중간 모양(잎 1/3 을 크게 · 큰 가지만) → uTreeFade 부터 14m 에 걸쳐 → 그림 카드
+const TU = { uTreeFade: { value: 110 }, uTreeMid: { value: 44 }, uTreeCam: { value: new THREE.Vector3() } }, CARD_SH = { uTreeFade: { value: 42 }, uTreeMid: TU.uTreeMid, uTreeCam: TU.uTreeCam };   // CARD_SH = 그림 카드가 그림자를 드리우기 시작하는 거리 (그 안은 자세한 모양이 드리움)
 const FADE_VS = `uniform vec3 uTreeCam; varying float vTD;`;
-const FADE_FS = `uniform float uTreeFade; varying float vTD;
+const FADE_FS = `uniform float uTreeFade; uniform float uTreeMid; varying float vTD;
   float treeIGN() { return fract( 52.9829189 * fract( dot( floor( gl_FragCoord.xy ), vec2( 0.06711056, 0.00583715 ) ) ) ); }`;
 // 만든 ez-tree → { branch: geo, leaf: geo, bmat, lmat, h } — 높이 1 로 맞춤
 function makeVariant(preset, seed, tweak = (o) => o) {
@@ -44,24 +45,31 @@ function makeVariant(preset, seed, tweak = (o) => o) {
   const bm = t.branchesMesh.material, lm = t.leavesMesh.material;
   const bmat = new THREE.MeshStandardMaterial({ map: bm.map, normalMap: bm.normalMap, roughness: 0.9, color: 0xb8b0a8 });
   const lmat = new THREE.MeshStandardMaterial({ map: lm.map, alphaTest: 0.45, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.75, color: 0xb8d0a0 });
-  for (const mt of [bmat, lmat]) {
+  const bmid = bmat.clone(), lmid = lmat.clone();
+  for (const mt of [bmat, lmat, bmid, lmid]) {
+    const mid = mt === bmid || mt === lmid, isLeaf = mt === lmat || mt === lmid;
     mt.onBeforeCompile = (sh) => {
       shareUniforms(sh); Object.assign(sh.uniforms, TU);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>\n${WIND_GLSL}\n${FADE_VS}`)
         .replace("#include <begin_vertex>", `#include <begin_vertex>
           { vec4 ip = instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ); float hh = clamp( position.y, 0.0, 1.0 ); transformed += windOf( ip.xyz, hh * hh * 0.02 ) / max( 0.5, length( instanceMatrix[1].xyz ) ) * 6.0; vTD = distance( ip.xz, uTreeCam.xz ); }`);
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\n${FADE_FS}`)
-        .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n if ( treeIGN() < smoothstep( uTreeFade, uTreeFade + 14.0, vTD ) ) discard;");
+        .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + (mid ? " float tI = treeIGN(); if ( tI >= smoothstep( uTreeMid, uTreeMid + 10.0, vTD ) || tI < smoothstep( uTreeFade, uTreeFade + 14.0, vTD ) ) discard;" : " if ( treeIGN() < smoothstep( uTreeMid, uTreeMid + 10.0, vTD ) ) discard;"));
       // 잎 뒤에서 해가 비칠 때 살짝 밝게 (얇은 잎 투과)
-      if (mt === lmat) sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", `
+      if (isLeaf) sh.fragmentShader = sh.fragmentShader.replace("#include <opaque_fragment>", `
           { vec3 vd = normalize( vViewPosition ); outgoingLight += diffuseColor.rgb * 0.25 * pow( max( dot( vd, normalize( ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz ) ), 0.0 ), 3.0 ); }
           #include <opaque_fragment>`);
     };
-    mt.customProgramCacheKey = () => `tree2-${mt === lmat ? "leaf" : "bark"}`;
+    mt.customProgramCacheKey = () => `tree3-${isLeaf ? "leaf" : "bark"}${mid ? "-m" : ""}`;
     noEdge(mt);
   }
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: lm.map, alphaTest: 0.45, side: THREE.DoubleSide });
-  return { branch: bg, leaf: lg, bmat, lmat, depth, tris: (bg.index.count + lg.index.count) / 3, preset };
+  // 중간 모양: 잎은 셋 중 하나만 1.65 배로, 가지는 앞쪽(줄기 → 큰 가지 차례로 만들어짐) 절반
+  const lgM = lg.clone(), bgM = bg.clone();
+  { const q = p.count / 4, dbl = 2, keep = [], P2 = lgM.attributes.position, c = new THREE.Vector3(); let ok = Number.isInteger(q) && lg.index.count === q * 6;
+    if (ok) { for (let i = 0; i < q; i++) { if (Math.floor(i / dbl) % 3) continue; c.set(0, 0, 0); for (let k = 0; k < 4; k++) { v.fromBufferAttribute(p, i * 4 + k); c.add(v); } c.multiplyScalar(0.25); for (let k = 0; k < 4; k++) { v.fromBufferAttribute(p, i * 4 + k).sub(c).multiplyScalar(1.65).add(c); P2.setXYZ(i * 4 + k, v.x, v.y, v.z); } for (let k = 0; k < 6; k++) keep.push(lg.index.getX(i * 6 + k)); } lgM.setIndex(keep); }
+    const n2 = Math.floor(bg.index.count * 0.5 / 3) * 3, J = []; for (let i = 0; i < n2; i++) J.push(bg.index.getX(i)); bgM.setIndex(J); }
+  return { branchM: bgM, leafM: lgM, bmid, lmid, trisM: (bgM.index.count + lgM.index.count) / 3, branch: bg, leaf: lg, bmat, lmat, depth, tris: (bg.index.count + lg.index.count) / 3, preset };
 }
 
 // 나무 하나를 옆에서 그린 그림(512², 알파) → 교차 카드 2장. 카드 법선은 위로 기울여(멀리서 덩어리 빛)
@@ -92,13 +100,13 @@ function impostor(renderer, v) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); geo.setIndex(idx);
   const mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.9 });
-  const cardFade = (s2) => { Object.assign(s2.uniforms, TU);
+  const cardFade = (s2, su = TU) => { Object.assign(s2.uniforms, su);
     s2.vertexShader = s2.vertexShader.replace("#include <common>", `#include <common>\n${FADE_VS}`).replace("#include <begin_vertex>", "#include <begin_vertex>\n vTD = distance( ( instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xz, uTreeCam.xz );");
     s2.fragmentShader = s2.fragmentShader.replace("#include <common>", `#include <common>\n${FADE_FS}`)
       .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n if ( treeIGN() >= smoothstep( uTreeFade, uTreeFade + 14.0, vTD ) ) discard;"); };
   mat.onBeforeCompile = (s2) => { shareUniforms(s2); cardFade(s2); }; mat.customProgramCacheKey = () => "tree-card2"; noEdge(mat);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: tex, alphaTest: 0.5, side: THREE.DoubleSide });
-  depth.onBeforeCompile = cardFade; depth.customProgramCacheKey = () => "tree-card-depth2";                    // 가까운 나무는 카드 그림자도 안 짐 (모양이 그림자를 드리움)
+  depth.onBeforeCompile = (s2) => cardFade(s2, CARD_SH); depth.customProgramCacheKey = () => "tree-card-depth3";                    // 가까운 나무는 카드 그림자도 안 짐 (모양이 그림자를 드리움)
   bm.material.dispose(); lm.material.dispose();
   return { geo, mat, depth };
 }
@@ -184,13 +192,14 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
     all.push({ vi, m: dummy.matrix.clone(), x, z });
   }));
   const imp = V.map((v) => impostor(renderer, v));
-  const NEAR = window.__MOBILE ? 45 : 75, NEAR_MAX = window.__MOBILE ? 90 : 520, FADE0 = window.__MOBILE ? 30 : 55;        // 모양은 55m 부터 사라져 69m 에서 카드만 (가까운 나무가 NEAR_MAX 를 넘는 빽빽한 숲에서는 그 거리를 당김)
+  const NEAR = window.__MOBILE ? 45 : 130, NEAR_MAX = window.__MOBILE ? 90 : 900, FADE0 = window.__MOBILE ? 30 : 110, FULL_MAX = window.__MOBILE ? 40 : 260, MID0 = window.__MOBILE ? 14 : 44;        // 중간 모양은 110m 부터 사라져 124m 에서 카드만 (가까운 나무가 NEAR_MAX 를 넘는 빽빽한 숲에서는 그 거리를 당김)
   const near = V.map((v) => {
-    const ib = new THREE.InstancedMesh(v.branch, v.bmat, NEAR_MAX), il = new THREE.InstancedMesh(v.leaf, v.lmat, NEAR_MAX);
+    const ib = new THREE.InstancedMesh(v.branch, v.bmat, FULL_MAX), il = new THREE.InstancedMesh(v.leaf, v.lmat, FULL_MAX);
     il.customDepthMaterial = v.depth;
     for (const m of [ib, il]) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; group.add(m); }
     return [ib, il];
   });
+  const midM = V.map((v) => [[v.branchM, v.bmid], [v.leafM, v.lmid]].map(([g, mt]) => { const m = new THREE.InstancedMesh(g, mt, NEAR_MAX); m.castShadow = false; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; group.add(m); return m; }));
   const far = V.map((v, vi) => {
     const n = lists[vi].length; const m = new THREE.InstancedMesh(imp[vi].geo, imp[vi].mat, Math.max(1, n));
     m.customDepthMaterial = imp[vi].depth; m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; group.add(m); return m;
@@ -198,22 +207,25 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
   const total = all.length;
   const lastPos = new THREE.Vector3(1e9, 0, 0);
   { const fc = V.map(() => 0); for (const a of all) far[a.vi].setMatrixAt(fc[a.vi]++, a.m); V.forEach((_, vi) => { far[vi].count = fc[vi]; far[vi].instanceMatrix.needsUpdate = true; }); }
-  let fadeWant = FADE0;
+  let fadeWant = FADE0, midWant = MID0;
   function assign(cam) {
     const cx = cam.position.x, cz = cam.position.z;
     const nc = V.map(() => 0), ns = V.map(() => 0);
     const cand = [];
     for (let i = 0; i < all.length; i++) { const a = all[i], d = (a.x - cx) ** 2 + (a.z - cz) ** 2; if (d < NEAR * NEAR) cand.push([d, i]); }
     cand.sort((p, q) => p[0] - q[0]);
-    const n = Math.min(NEAR_MAX, cand.length);
-    for (let k = 0; k < n; k++) { const a = all[cand[k][1]]; near[a.vi][0].setMatrixAt(nc[a.vi], a.m); near[a.vi][1].setMatrixAt(nc[a.vi], a.m); nc[a.vi]++; if (cand[k][0] < 2300) ns[a.vi]++; }
+    const n = Math.min(NEAR_MAX, cand.length), rF = (MID0 + 16) ** 2; let nf = 0; while (nf < n && nf < FULL_MAX && cand[nf][0] < rF) nf++;
+    midWant = nf === FULL_MAX ? Math.max(12, Math.min(MID0, Math.sqrt(cand[nf - 1][0]) - 16)) : MID0;
+    const mc = V.map(() => 0), r0 = Math.max(0, Math.min(midWant, TU.uTreeMid.value) - 7) ** 2; for (let k = 0; k < n; k++) { if (cand[k][0] < r0) continue; const a = all[cand[k][1]]; for (const m of midM[a.vi]) m.setMatrixAt(mc[a.vi], a.m); mc[a.vi]++; }
+    V.forEach((_, vi) => { for (const m of midM[vi]) { m.count = mc[vi]; m.instanceMatrix.needsUpdate = true; } });
+    for (let k = 0; k < nf; k++) { const a = all[cand[k][1]]; near[a.vi][0].setMatrixAt(nc[a.vi], a.m); near[a.vi][1].setMatrixAt(nc[a.vi], a.m); nc[a.vi]++; if (cand[k][0] < 2300) ns[a.vi]++; }
     // 모양이 다 사라지는 거리(fade + 14)가 '모양을 가진 가장 먼 나무 − 6m(다음 배정까지 움직일 거리)' 안에 들게
     fadeWant = cand.length > n ? Math.max(14, Math.min(FADE0, Math.sqrt(cand[n - 1][0]) - 20)) : FADE0;
     V.forEach((_, vi) => { for (const m of near[vi]) { m.count = nc[vi]; m.userData.sn = ns[vi]; m.instanceMatrix.needsUpdate = true; } });
   }
   scene.add(group);
   const nearTris = V.reduce((s, v) => s + v.tris, 0) / V.length;
-  onLog?.(`나무 ${total}그루 (사이트 자리 ${spots.length} · 숲 ${forest} · 바깥 ${outside} · 주거동 길에서 뺌 ${cutN}) · ${FADE0}m 안(최대 ${NEAR_MAX}그루) ez-tree(평균 ${Math.round(nearTris)}삼각형) · 그 밖 그림 카드 (거리에서 흩뿌려 바뀜) · ${Math.round(performance.now() - t0)}ms`);
+  onLog?.(`나무 ${total}그루 (사이트 자리 ${spots.length} · 숲 ${forest} · 바깥 ${outside} · 주거동 길에서 뺌 ${cutN}) · ${FADE0}m 안(최대 ${NEAR_MAX}그루) ez-tree(평균 ${Math.round(nearTris)} · 중간 ${Math.round(V.reduce((s, v) => s + v.trisM, 0) / V.length)}삼각형) · 그 밖 그림 카드 (거리에서 흩뿌려 바뀜) · ${Math.round(performance.now() - t0)}ms`);
 
   // ── 풀 (카메라 둘레) ──
   const grassGlb = await new GLTFLoader().loadAsync("./assets/eztree/grass.glb");
@@ -230,7 +242,8 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
     shareUniforms(sh); Object.assign(sh.uniforms, GU);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", `#include <common>
         attribute vec4 aOff; uniform vec3 uCam; uniform sampler2D tHf, tCls, tFld; uniform vec4 uB; uniform float uRad, uSea; varying float vFade; varying float vGH; varying vec2 vGW;
-        uniform vec4 uNoVeg0, uNoVeg1;
+        uniform vec4 uNoVeg0, uNoVeg1; uniform sampler2D tNoM;
+        vec2 noM( vec2 w ) { vec2 dd = w - uNoVeg0.xy, u = ( vec2( uNoVeg0.z * dd.x - uNoVeg0.w * dd.y, uNoVeg0.w * dd.x + uNoVeg0.z * dd.y ) - uNoVeg1.xy ) / max( uNoVeg1.zw - uNoVeg1.xy, vec2( 0.001 ) ); if ( uNoVeg1.z < uNoVeg1.x || min( u.x, u.y ) < 0.0 || max( u.x, u.y ) > 1.0 ) return vec2( 0.0 ); return texture2D( tNoM, u ).rg; }
         ${WIND_GLSL}`)
       .replace("#include <begin_vertex>", `
         vec2 wp = uCam.xz + mod( aOff.xy - uCam.xz + uRad, 2.0 * uRad ) - uRad;      // 월드에 고정된 포기 자리 — 카메라 둘레 한 타일만큼 감아 씀 (걸어도 포기가 안 옮겨짐)
@@ -240,8 +253,7 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
         float lev = 0.0; { vec4 fl = texture2D( tFld, tu ); if ( fl.r > 0.6 && fl.b < 0.4 ) { float ang = fl.g * 3.14159265; vec2 dA = vec2( cos( ang ), sin( ang ) ), dB = vec2( -dA.y, dA.x );
           vec2 q = vec2( dot( wp, dA ), dot( wp, dB ) ), cs = vec2( 46.0, 22.0 ), cf = fract( q / cs ) * cs; float ed = min( min( cf.x, cs.x - cf.x ), min( cf.y, cs.y - cf.y ) ); lev = step( ed, 0.42 ); } }
         float ok = step( 0.001, tu.x ) * step( tu.x, 0.999 ) * step( 0.001, tu.y ) * step( tu.y, 0.999 ) * step( cl.r + cl.g, 0.3 ) * max( step( 0.5, cl.a ), lev ) * step( cl.b, 0.4 ) * step( uSea + 2.5, gy );   // 물가 모래 띠(지형 셰이더 sandT 와 같은 높이)에는 풀 없음
-        { vec2 dd = wp - uNoVeg0.xy; vec2 lu = vec2( uNoVeg0.z * dd.x - uNoVeg0.w * dd.y, uNoVeg0.w * dd.x + uNoVeg0.z * dd.y );   // 동 내부 체험 중인 건물 안 (바닥 사이로 풀이 솟지 않게)
-          ok *= 1.0 - step( uNoVeg1.x, lu.x ) * step( lu.x, uNoVeg1.z ) * step( uNoVeg1.y, lu.y ) * step( lu.y, uNoVeg1.w ); }
+        { vec2 nm = noM( wp ); ok *= 1.0 - step( 0.25, nm.x ); if ( nm.x > 0.0 ) gy = min( gy, mix( gy, nm.y, nm.x ) ); }   // 동 내부 체험 중인 건물의 실 둘레 (바닥 사이로 풀이 솟지 않게)
         float d = length( wp - uCam.xz ); vFade = 1.0 - smoothstep( uRad * 0.65, uRad, d );
         float s = aOff.z * ok * vFade;
         float ca = cos( aOff.w ), sa = sin( aOff.w );
@@ -328,14 +340,14 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
   // 처음 쓸 때 셰이더 만들기(그림자 · 반사 변형 포함)로 멈칫하지 않게: 가까운 나무 한 그루씩 · 풀을 보이는 곳에 두고 한 장 그림
   function prewarm(at) {
     const m = new THREE.Matrix4().makeTranslation(at.x, at.y, at.z).multiply(new THREE.Matrix4().makeScale(8, 8, 8));
-    near.forEach(([ib, il]) => { for (const x of [ib, il]) { x.setMatrixAt(0, m); x.count = 1; x.instanceMatrix.needsUpdate = true; } });
+    [...near, ...midM].forEach(([ib, il]) => { for (const x of [ib, il]) { x.setMatrixAt(0, m); x.count = 1; x.instanceMatrix.needsUpdate = true; } });
     const gv = grass.visible, rv = rice.visible; grass.visible = true; rice.visible = true; GU.uCam.value.copy(at); rice.userData.U.uCam.value.copy(at); TU.uTreeCam.value.copy(at);
-    return () => { near.forEach(([ib, il]) => { ib.count = il.count = 0; }); grass.visible = gv; rice.visible = rv; lastPos.set(1e9, 0, 0); };
+    return () => { [...near, ...midM].forEach(([ib, il]) => { ib.count = il.count = 0; }); grass.visible = gv; rice.visible = rv; lastPos.set(1e9, 0, 0); };
   }
   return { spotsAll: lists.flat(),
-    group, grass, rice, prewarm, nearMeshes: near.flat(), bush: V[4] ? { leaf: V[4].leaf, branch: V[4].branch, lmap: V[4].lmat?.map, bmap: V[4].bmat?.map } : null,   // (길가 관목 · 화단이 같은 덤불을 씀 — shrubs.js)
+    group, grass, rice, prewarm, nearMeshes: near.flat(), midMeshes: midM.flat(), bush: V[4] ? { leaf: V[4].leaf, branch: V[4].branch, lmap: V[4].lmat?.map, bmap: V[4].bmat?.map } : null,   // (길가 관목 · 화단이 같은 덤불을 씀 — shrubs.js)
     update(cam) {
-      TU.uTreeCam.value.copy(cam.position); TU.uTreeFade.value += (fadeWant - TU.uTreeFade.value) * 0.08;
+      TU.uTreeCam.value.copy(cam.position); TU.uTreeFade.value += (fadeWant - TU.uTreeFade.value) * 0.08; TU.uTreeMid.value += (midWant - TU.uTreeMid.value) * 0.12; CARD_SH.uTreeFade.value = Math.min(42, TU.uTreeMid.value);
       GU.uCam.value.copy(cam.position); grass.visible = cam.position.y - (field.at(cam.position.x, cam.position.z) ?? -100) < 60;
       rice.userData.U.uCam.value.copy(cam.position); rice.visible = grass.visible && cam.position.y - (field.at(cam.position.x, cam.position.z) ?? -100) < 25;
       if (cam.position.distanceToSquared(lastPos) > 25) { lastPos.copy(cam.position); const a = performance.now(); assign(cam); window.__lastEv = `lod ${Math.round(performance.now() - a)}ms @${Math.round(a)}`; }

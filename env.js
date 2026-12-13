@@ -43,7 +43,7 @@ export const U = {
   uCaustic: { value: 1 },
   uWindK: { value: 1 },             // 나무 · 풀 흔들림 세기 (설정 바람)           // 얕은 바다 바닥 빛 무늬 세기 (설정)             // 밤 (하늘 = 별 · 은하수, 빛 = 달)
   uWet: { value: 0 },
-  uNoVeg0: { value: new THREE.Vector4(0, 0, 1, 0) }, uNoVeg1: { value: new THREE.Vector4(1, 1, -1, -1) }, uNoTerrY: { value: 1e9 },   // (그 건물 안에서 이 높이 위로 솟은 땅은 안 그림 — 단 풀기로 부드러워진 땅이 1층 바닥 위로 올라온 곳)   // 동 내부 체험 중인 건물 자리 (건물 축 원점 x · z · cos · sin / u0 v0 u1 v1) — 그 안에는 풀이 안 남 (interior.js)               // 비에 젖음 (땅 · 건물 · 동이 어둡고 반들거림)
+  uNoVeg0: { value: new THREE.Vector4(0, 0, 1, 0) }, uNoVeg1: { value: new THREE.Vector4(1, 1, -1, -1) }, uNoTerrY: { value: 1e9 }, tNoM: { value: Object.assign(new THREE.DataTexture(new Float32Array([0, 0]), 1, 1, THREE.RGFormat, THREE.FloatType), { needsUpdate: true }) },   /* 실 둘레 그림: R = 얼마나 낮출지 0~1 · G = 그 실 바닥 높이 (interior.js floorMask) */   // (그 건물 안에서 이 높이 위로 솟은 땅은 안 그림 — 단 풀기로 부드러워진 땅이 1층 바닥 위로 올라온 곳)   // 동 내부 체험 중인 건물 자리 (건물 축 원점 x · z · cos · sin / u0 v0 u1 v1) — 그 안에는 풀이 안 남 (interior.js)               // 비에 젖음 (땅 · 건물 · 동이 어둡고 반들거림)
   // 계단식 그림자 칸 (env.follow 가 매 프레임 채움)
   CSM_cascades: { value: Array.from({ length: CSM_N }, () => new THREE.Vector2()) },
   cameraNear: { value: 0.25 },

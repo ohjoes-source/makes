@@ -3,7 +3,7 @@
 //   보기 → 발표: {iv: 1, d, ready, name, dur, levels} · {open} · {play: "tour" | "ride" | "", done} · {key}(눌린 키) · {error}
 (() => {
   const D = (window.__DONGS || [""])[0], send = (m) => parent.postMessage({ iv: 1, d: D, ...m }, "*"), $ = (id) => document.getElementById(id), iv = () => window.__iv;
-  let ready = 0, shown = false, was = null, touch = -1e9, err = false;
+  let ready = 0, drawing = new URLSearchParams((window.__MQ ?? location.search)).get("v") === "draw", shown = false, was = null, touch = -1e9, err = false;
   const playing = () => { const s = iv()?.state; return s?.tour ? "tour" : s?.ride ? "ride" : ""; };
   const setGap = (g) => { const e = $("gap"); if (!e) return; e.step = "any"; e.value = g; e.dispatchEvent(new Event("input")); };
   // 온전한 모습 = 천천히 한 바퀴씩 돎 · 층 분해 = 정해 둔 각도에서 조금씩 흔들림 (층 이름이 늘 오른쪽). 어느 각도에서도 화면에 가득 차게 거리를 미리 잼
@@ -42,15 +42,20 @@
     const v = iv(), ms = $("msg");
     if (!err && ms && /못했습니다/.test(ms.textContent)) { err = true; send({ error: ms.textContent }); }
     if (!v || ms || !v.model || !v.meta || !v.controls) return;
-    if (ready < 2) { ready++; if (ready === 2) { const T = v.TR; send({ ready: true, name: T?.T?.name || (v.meta.ride ? "유리 통로와 탑을 타고 오르기" : ""), dur: T ? Math.round(T.dur) : v.meta.ride ? 177 : 0, levels: v.meta.levels.length, ride: !!v.meta.ride }); if (shown) go(); } return; }
+    if (ready < 2) { ready++; if (ready === 2) { const T = v.TR; send({ ready: true, name: T?.T?.name || (v.meta.ride ? "유리 통로와 탑을 타고 오르기" : ""), dur: T ? Math.round(T.dur) : v.meta.ride ? 177 : 0, levels: v.meta.levels.length, ride: !!v.meta.ride, cuts: [...v.meta.levels.map((l) => ({ id: "L" + l.i, t: l.fl < -0.5 ? `지하층` : `${l.i}층`, n: l.name || "" })), ...(v.meta.sections || []).map((s) => ({ id: "S" + s.id, t: `단면 ${s.id}`, n: "세로로 자른 모습" }))] }); if (shown) go(); } return; }
     const p = playing(), st = v.state.tour || v.state.ride, key = p + (st?.done ? "!" : ""); if (key !== was) { was = key; send({ play: p, done: !!st?.done }); }
   }, 150);
+  // 평면의 긴 쪽을 창의 긴 쪽에 맞춤 (왼쪽 세로 창에서는 가로로 긴 평면을 세움 — 2026-12-12)
+  function lay() { const v = iv(), c = v.cam, t = v.controls?.target; if (!c?.isOrthographicCamera || !t) return; const B = new v.THREE.Box3(); v.model.traverse((o) => { if (o.isMesh && o.visible && !/__cap/.test(o.name)) { const b = new v.THREE.Box3().setFromObject(o); B.union(b); } }); if (B.isEmpty()) return;
+    const s = B.getSize(new v.THREE.Vector3()), m = B.getCenter(new v.THREE.Vector3()); const asp = innerWidth / Math.max(1, innerHeight); if ((s.z > s.x) === (asp < 1) || Math.max(s.x, s.z) < Math.min(s.x, s.z) * 1.15) return; let w = s.z / 2 + 1.5, h = s.x / 2 + 1.5; if (w / h > asp) h = w / asp; else w = h * asp;
+    t.set(m.x, t.y, m.z); c.position.set(m.x, c.position.y, m.z); c.up.set(-1, 0, 0); c.lookAt(t); c.left = -w; c.right = w; c.top = h; c.bottom = -h; c.updateProjectionMatrix(); v.controls.update(); v.controls.dispatchEvent({ type: "change" }); }
   function go() { opened = false; if (iv().state.cut !== null) $("cut-none").click(); cur = null; ang = A0 - 0.5; aim(false); requestAnimationFrame(spin); }
   addEventListener("message", (e) => {
     const m = e.data; if (!m || m.iv !== 1 || !m.cmd || e.source !== parent) return;
     if (m.cmd === "show") { const s0 = shown; shown = true; if (ready === 2 && !s0) go(); }
     else if (m.cmd === "hide") { shown = false; if (playing()) $("rExit").click(); }
     else if (ready < 2) return;
+    else if (m.cmd === "draw") { drawing = true; shown = false; iv().cam.clearViewOffset?.(); $("cut-" + m.cut)?.click(); $("vdraw").click(); if (/^L/.test(m.cut)) lay(); }   // 도면처럼 보기 (층 평면 · 단면)
     else if (m.cmd === "play") { if (!playing()) { iv().cam.near = 0.1; iv().cam.clearViewOffset(); $("rideBtn").click(); } }
     else if (m.cmd === "stop") { if (playing()) { $("rExit").click(); shown = true; setTimeout(() => { if (!playing()) { cur = null; touch = -1e9; aim(opened); } }, 140); } }
     else if (m.cmd === "toggle") { if (shown) { touch = -1e9; setOpened(!opened); } }
@@ -58,8 +63,8 @@
   });
   // 끌기 = 돌려 보기(5초 뒤 다시 저절로 돎) · 그냥 누르기 = 층 분해 ↔ 합치기 (보기 화면의 실 고르기 · 실 위 강조는 안 씀)
   let down = null;
-  addEventListener("wheel", (e) => { if (!playing()) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true, passive: false });
-  addEventListener("pointerdown", (e) => { down = playing() ? null : [e.clientX, e.clientY]; }, true);
+  addEventListener("wheel", (e) => { if (!playing() && !drawing) { e.preventDefault(); e.stopImmediatePropagation(); } }, { capture: true, passive: false });
+  addEventListener("pointerdown", (e) => { down = drawing || playing() ? null : [e.clientX, e.clientY]; }, true);
   addEventListener("pointermove", (e) => { if (playing()) return; if (!e.buttons) { e.stopImmediatePropagation(); return; } if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 5) touch = performance.now(); }, true);
   addEventListener("pointerup", (e) => {
     if (!down || playing()) return; const d = Math.hypot(e.clientX - down[0], e.clientY - down[1]); down = null; if (d > 5 || e.button !== 0) return;

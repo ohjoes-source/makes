@@ -238,6 +238,14 @@ export function clusterGeometry(geo, q = 0.4) {
 }
 
 // 브릿지 꼭짓점마다 다리를 따라간 거리 s · 중심선에서 옆으로 u (m) — 보행로 포장 · 판 이음이 다리 방향을 따라 놓이게 (2026-12-09)
+// 굽은 띠(둥지 캐노피 → 브릿지)의 면마다 꺾인 빛을 매끈하게: 같은 자리 꼭짓점의 면 법선을 넓이로 모음, 60° 넘게 꺾인 모서리는 그대로 (2026-12-13)
+export function smoothNormals(geo, cos = 0.5, eps = 0.004) {
+  const g = geo.index ? geo.toNonIndexed() : geo, P = g.attributes.position, n = P.count, F = new Float32Array(n), U = new Float32Array(n), N = new Float32Array(n * 3), map = new Map(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let i = 0; i < n; i += 3) { a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1).sub(a); c.fromBufferAttribute(P, i + 2).sub(a); b.cross(c); const l = b.length() || 1; F[i] = b.x; F[i + 1] = b.y; F[i + 2] = b.z; U[i] = b.x / l; U[i + 1] = b.y / l; U[i + 2] = b.z / l; }
+  const K = (i) => Math.round(P.getX(i) / eps) + "," + Math.round(P.getY(i) / eps) + "," + Math.round(P.getZ(i) / eps); const ks = new Array(n); for (let i = 0; i < n; i++) { const k = ks[i] = K(i), q = map.get(k); q ? q.push(i) : map.set(k, [i]); }
+  for (let i = 0; i < n; i++) { const t = i - (i % 3); let x = 0, y = 0, z = 0; for (const j of map.get(ks[i])) { const o = j - (j % 3); if (U[o] * U[t] + U[o + 1] * U[t + 1] + U[o + 2] * U[t + 2] > cos) { x += F[o]; y += F[o + 1]; z += F[o + 2]; } } const l = Math.hypot(x, y, z); if (l > 1e-12) { N[i * 3] = x / l; N[i * 3 + 1] = y / l; N[i * 3 + 2] = z / l; } else { N[i * 3] = U[t]; N[i * 3 + 1] = U[t + 1]; N[i * 3 + 2] = U[t + 2]; } }
+  g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); return g;
+}
 export function bridgeSU(geo, line) {
   const n = line.length, X = new Float64Array(n), Z = new Float64Array(n), S = new Float64Array(n), G = new Map(), key = (a, b) => a * 10007 + b;
   for (let i = 0; i < n; i++) { X[i] = line[i][0]; Z[i] = -line[i][1]; S[i] = i ? S[i - 1] + Math.hypot(X[i] - X[i - 1], Z[i] - Z[i - 1]) : 0; const a = Math.floor(X[i] / 12), b = Math.floor(Z[i] / 12); for (let p = -1; p <= 1; p++) for (let q = -1; q <= 1; q++) { const k = key(a + p, b + q); let g = G.get(k); if (!g) G.set(k, (g = [])); g.push(i); } }
@@ -469,4 +477,35 @@ export function buildSkirt(hm, rect, seaLevel, R = 7000, demAt = null) {
   m.userData.at = (x, z) => { const [i, u] = find(XS, x), [j, v] = find(ZS, z); const H = (a, b2) => pos[(b2 * nx + a) * 3 + 1];
     return (H(i, j) * (1 - u) + H(i + 1, j) * u) * (1 - v) + (H(i, j + 1) * (1 - u) + H(i + 1, j + 1) * u) * v; };
   return m;
+}
+
+// 두 묶음의 메시가 맞닿는 이음매를 하나로 (2026-12-13 사용자: 둥지 캐노피 ↔ 브릿지 캐노피 띠 연결부가 줄로 보였음):
+//   ① A 의 점 중 B 의 면 가장자리(모서리 선분)에서 tol 안인 것은 그 위로 옮김 — 머리카락 틈으로 뒤가 비쳐 점선처럼 보였음
+//   ② 맞닿은 점끼리(법선이 60° 안으로 같은 쪽) 세계 법선을 평균해 양쪽에 씀 — 같은 재질이어도 빛이 꺾여 줄로 보였음
+export function weldNormals(A, B, tol = 0.05) {
+  const box = (o) => new THREE.Box3().setFromObject(o), pairs = [];
+  for (const a of A) { const ba = box(a).expandByScalar(tol); for (const b of B) if (ba.intersectsBox(box(b))) pairs.push([a, b, ba.intersect(box(b).expandByScalar(tol * 2))]); }
+  if (!pairs.length) return 0;
+  const p = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3(), e0 = new THREE.Vector3(), e1 = new THREE.Vector3(), cp = new THREE.Vector3(), seg = new THREE.Line3(); let w = 0;
+  const pts = (o, bx) => { const P = o.geometry.attributes.position, N = o.geometry.attributes.normal, out = []; o.updateMatrixWorld(); nm.getNormalMatrix(o.matrixWorld);
+    for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (!bx.containsPoint(p)) continue; n.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); out.push({ i, x: p.x, y: p.y, z: p.z, nx: n.x, ny: n.y, nz: n.z }); } return out; };
+  for (const [a, b, bx] of pairs) {
+    const pa = pts(a, bx), pb = pts(b, bx); if (!pa.length || !pb.length) continue; const C = Math.max(tol, 0.05), key = (x, y, z) => `${Math.floor(x / C)},${Math.floor(y / C)},${Math.floor(z / C)}`, grid = new Map();
+    for (const q of pb) { const k = key(q.x, q.y, q.z); (grid.get(k) || grid.set(k, []).get(k)).push(q); }
+    // ① B 의 모서리 선분 (상자 안 삼각형의 세 변) 을 칸에 — A 점을 가장 가까운 선분 위로
+    { const PB = b.geometry.attributes.position, IB = b.geometry.index ? b.geometry.index.array : null, nt = (IB ? IB.length : PB.count) / 3, segs = new Map(), SC = 0.5, vb = (k) => e0.fromBufferAttribute(PB, k).applyMatrix4(b.matrixWorld).clone();
+      for (let t = 0; t < nt; t++) { const ia = IB ? IB[t * 3] : t * 3, ib = IB ? IB[t * 3 + 1] : t * 3 + 1, ic = IB ? IB[t * 3 + 2] : t * 3 + 2, V = [vb(ia), vb(ib), vb(ic)]; if (!V.some((v) => bx.containsPoint(v))) continue;
+        for (let k = 0; k < 3; k++) { const s0 = V[k], s1 = V[(k + 1) % 3], L = s0.distanceTo(s1); if (L > 25) continue; const ns = Math.max(1, Math.ceil(L / 0.25)), done = new Set(), sg = [s0, s1];
+          for (let u = 0; u <= ns; u++) { const x = s0.x + (s1.x - s0.x) * u / ns, y = s0.y + (s1.y - s0.y) * u / ns, z = s0.z + (s1.z - s0.z) * u / ns, kq = `${Math.floor(x / SC)},${Math.floor(y / SC)},${Math.floor(z / SC)}`; if (done.has(kq)) continue; done.add(kq); (segs.get(kq) || segs.set(kq, []).get(kq)).push(sg); } } }
+      const PA = a.geometry.attributes.position, invA = new THREE.Matrix4().copy(a.matrixWorld).invert(); let moved = 0;
+      for (const q of pa) { const L = []; { const cx = Math.floor(q.x / SC), cy = Math.floor(q.y / SC), cz = Math.floor(q.z / SC); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let kk = -1; kk <= 1; kk++) { const g = segs.get(`${cx + i},${cy + j},${cz + kk}`); if (g) L.push(...g); } } if (!L.length) continue; p.set(q.x, q.y, q.z); let bd = tol * tol, best = null; for (const [s0, s1] of L) { seg.set(s0, s1); seg.closestPointToPoint(p, true, cp); const d2 = cp.distanceToSquared(p); if (d2 < bd) { bd = d2; best = cp.clone(); } }
+        if (best && bd > 1e-10) { q.x = best.x; q.y = best.y; q.z = best.z; e1.copy(best).applyMatrix4(invA); PA.setXYZ(q.i, e1.x, e1.y, e1.z); moved++; } }
+      if (moved) { PA.needsUpdate = true; a.geometry.computeBoundingSphere(); w += moved; } }
+    const sumA = new Map(), sumB = new Map(), add = (M, q, x, y, z) => { const s = M.get(q) || M.set(q, [q.nx, q.ny, q.nz]).get(q); s[0] += x; s[1] += y; s[2] += z; };
+    for (const q of pa) { const cx = Math.floor(q.x / C), cy = Math.floor(q.y / C), cz = Math.floor(q.z / C);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const r of grid.get(`${cx + i},${cy + j},${cz + k}`) || []) {
+        if ((q.x - r.x) ** 2 + (q.y - r.y) ** 2 + (q.z - r.z) ** 2 > tol * tol || q.nx * r.nx + q.ny * r.ny + q.nz * r.nz < 0.5) continue; add(sumA, q, r.nx, r.ny, r.nz); add(sumB, r, q.nx, q.ny, q.nz); } }
+    for (const [o, M] of [[a, sumA], [b, sumB]]) { if (!M.size) continue; const N = o.geometry.attributes.normal, inv = new THREE.Matrix3().getNormalMatrix(new THREE.Matrix4().copy(o.matrixWorld).invert());
+      for (const [q, s] of M) { n.set(s[0], s[1], s[2]).normalize().applyMatrix3(inv).normalize(); N.setXYZ(q.i, n.x, n.y, n.z); w++; } N.needsUpdate = true; } }
+  return w;
 }

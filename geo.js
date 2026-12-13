@@ -77,13 +77,15 @@ export function orthoTexture(m) {
 }
 
 // 바깥 지형 재질: 위성사진 색 + 잔 무늬 (먼 곳이라 사진이 곧 재질)
+// 더 또렷한 위성사진 한 장을 그 자리에만 (전국 장면 — 연장 브릿지가 지나는 북쪽 골짜기). 안 쓰면 uHB.z = 0
+export const GROUND_HI = { tHi: { value: null }, uHB: { value: new THREE.Vector4(0, 0, 0, 0) } };
 export function orthoGroundMaterial(tex) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = (sh) => {
-    shareUniforms(sh); Object.assign(sh.uniforms, { tOrtho: { value: tex }, uOB: { value: tex.userData.bounds } });
+    shareUniforms(sh); Object.assign(sh.uniforms, { tOrtho: { value: tex }, uOB: { value: tex.userData.bounds } }, GROUND_HI);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWP;")
       .replace("#include <project_vertex>", "#include <project_vertex>\n vWP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vWP; uniform sampler2D tOrtho; uniform vec4 uOB;\n#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n${NOISE_GLSL}
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 vWP; uniform sampler2D tOrtho, tHi; uniform vec4 uOB, uHB;\n#ifndef USE_FOG\nuniform vec3 uSunDir;\n#endif\n${NOISE_GLSL}
       float crown( vec2 p ) { vec2 ip = floor( p ), fp = fract( p ); float d = 8.0;
         for ( int j = -1; j <= 1; j++ ) for ( int i = -1; i <= 1; i++ ) { vec2 o = vec2( float( i ), float( j ) ), c = ip + o;
           vec2 r = fract( sin( vec2( dot( c, vec2( 127.1, 311.7 ) ), dot( c, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 ); d = min( d, length( o + 0.15 + 0.7 * r - fp ) ); }
@@ -91,6 +93,7 @@ export function orthoGroundMaterial(tex) {
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 ou = vec2( ( vWP.x - uOB.x ) * uOB.z, ( vWP.z - uOB.y ) * uOB.w );
         vec3 oc = texture2D( tOrtho, clamp( ou, 0.001, 0.999 ) ).rgb;
+        if ( uHB.z > 0.0 ) { vec2 hu = vec2( ( vWP.x - uHB.x ) * uHB.z, ( vWP.z - uHB.y ) * uHB.w ), q = min( hu, 1.0 - hu ); float e = smoothstep( 0.0, 0.08, min( q.x, q.y ) ); if ( e > 0.0 ) oc = mix( oc, texture2D( tHi, hu ).rgb, e ); }
         { float vg = smoothstep( 0.0, 0.1, oc.g - oc.r ) * smoothstep( -0.04, 0.03, oc.g - oc.b * 0.92 );   // 위성사진의 청록빛 초목(평균 63 · 113 · 99) → 풀 · 숲 녹색: 파랑을 빨강 아래로, 빨강 조금 올림
           oc.b = mix( oc.b, min( oc.b, oc.r * 0.78 + 0.015 ), vg * 0.88 ); oc.r *= 1.0 + 0.14 * vg; oc.g *= 1.0 - 0.04 * vg; }
         float n = pnoise( vWP.xz * 0.35 ) * 0.5 + pnoise( vWP.xz * 1.7 ) * 0.5;

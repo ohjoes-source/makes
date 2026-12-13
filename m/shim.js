@@ -27,15 +27,17 @@
   const origFetch = window.fetch.bind(window);
   const b64 = (s) => { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
   const gunzip = async (u) => new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  // 폰 통신이 잠깐 끊겨 한 파일만 실패해도 다시 (세 번까지) — 예전엔 세계가 통째로 안 열렸음 (2026-12-12)
+  const getFile = async (u) => { for (let k = 0; ; k++) { try { const r = await origFetch(u); if (r.ok || r.status === 404 || k >= 3) return r; } catch (e) { if (k >= 3) throw e; } await new Promise((s) => setTimeout(s, 500 * 2 ** k)); } };
   const cache = new Map();
   async function decoded(file) {                                     // { gz, b64, more: [다음 조각 파일…] }
     if (cache.has(file)) return cache.get(file);
     const job = (async () => {
-      const r = await origFetch(new URL(file, BASE).href);
+      const r = await getFile(new URL(file, BASE).href);
       if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`);
       const j = await r.json();
       let s = j.b64 || "";
-      for (const m of j.more || []) { const r2 = await origFetch(new URL(m, new URL(file, BASE)).href); s += (await r2.json()).b64 || ""; }
+      for (const m of j.more || []) { const r2 = await getFile(new URL(m, new URL(file, BASE)).href); s += (await r2.json()).b64 || ""; }
       let u = b64(s);
       if (j.gz) u = await gunzip(u);
       return u;

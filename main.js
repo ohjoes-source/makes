@@ -17,13 +17,15 @@ import { createAirMotes } from "./airmotes.js";
 import { createLightning } from "./weather.js";
 import { createSpray } from "./spray.js";
 import { createUnderwater } from "./underwater.js";
-import { loadGLB, siteMeshes, mergeByClass, meshesFromBuckets, clusterGeometry, shellGeometry, houseObject, buildSkirt, mats, s2w, bridgeSU } from "./world.js";
+import { loadGLB, siteMeshes, mergeByClass, meshesFromBuckets, clusterGeometry, shellGeometry, smoothNormals, houseObject, buildSkirt, mats, s2w, bridgeSU, weldNormals } from "./world.js";
 import { createPost } from "./post.js";
 import { makePath, resolveStops, createTour } from "./tour.js";
-import { createPhotoEdit } from "./photoedit.js";
 import { createDongSplit } from "./dongsplit.js";
 import { createDongOpen } from "./dongopen.js";
 import { createDockWalk } from "./dockwalk.js";
+import { createResident } from "./resident.js";
+import { createPlanCard } from "./plancard.js";
+import { createNationwide } from "./nationwide.js";
 import { fixCrowd } from "./crowdfix.js";
 import { loadSky } from "./sky.js";
 import { createLOD } from "./lod.js";
@@ -31,7 +33,7 @@ import { createHud, createFps } from "./hud.js";
 import { MeshBVH, CENTER } from "three-mesh-bvh";
 import { textureArrays } from "./textures.js";
 import { buildTerrain, terrainMaterial, terrainShadowProxy, findPillars, TERRAIN_IDS, TERR_ORTHO, terrainLOD } from "./terrain.js";
-import { makeGeo, mosaic, demSampler, colorSampler, orthoTexture, orthoGroundMaterial } from "./geo.js";
+import { makeGeo, mosaic, demSampler, colorSampler, orthoTexture, orthoGroundMaterial, GROUND_HI } from "./geo.js";
 import { buildVillage, villageMaterial, acUnits, houseDetails, BUILDING_IDS } from "./buildings.js";
 import { createDebris } from "./debris.js";
 import { createDepotTrench } from "./depot.js";
@@ -136,6 +138,7 @@ async function boot() {
   if (man.error) throw new Error(man.error);
   const text = man.text || {};
   if (BENCH) { text.advance = "auto"; if (text.intro) text.intro.hold = 4; for (const s of text.stops || []) s.hold = 5; }
+  else if (!Q.get("hold") && text) text.advance = "manual";                  // 늘 수동 — Space 를 눌러야 다음 (2026-12-12 사용자)
   if (Q.get("hold")) { const hsec = +Q.get("hold"); text.advance = "auto"; if (text.intro) text.intro.hold = hsec; for (const s of text.stops || []) s.hold = hsec; }
   if (Q.get("speed")) { const k = +Q.get("speed"); text.route = { ...(text.route || {}), speed: (text.route?.speed || 18) * k, max_speed: (text.route?.max_speed || 34) * k }; }
   for (const w of man.warn || []) console.warn("[발표]", w);
@@ -209,6 +212,7 @@ async function boot() {
     }
   }
   for (const b of man.bridges) if (b.glb) jobs.push(loadGLB(b.glb, onBytes).then((g) => {
+    g.traverse((o) => { if (o.isMesh && /캐노피/.test(`${o.name} ${o.parent?.name || ""} ${o.material?.name || ""}`)) { const n0 = o.geometry.attributes.position.count; o.geometry = smoothNormals(o.geometry); log(`${b.id} 캐노피 띠 ${n0}점 매끈하게`); } });
     const bk = mergeByClass(g); if (bk.paint && b.centerline?.length > 2) bridgeSU(bk.paint, b.centerline);
     for (const m of meshesFromBuckets(bk, b.id)) { models.add(m); S.model.push(m); }
     g.traverse((o) => o.geometry?.dispose());
@@ -220,6 +224,7 @@ async function boot() {
   setLoad(0.04, "사이트 · 동 · 브릿지 모델과 사진 질감을 받는 중…");
   let doneN = 0;
   await Promise.all(jobs.map((j) => j.then(() => { doneN++; loadMsg.textContent = `모델 ${doneN} / ${jobs.length}`; })));
+  { const t0 = performance.now(), A = S.model.filter((m) => m.name === "B동 paint"), Bm = S.model.filter((m) => /^L8 paint/.test(m.name)), n = weldNormals(A, Bm); if (n) log(`둥지 캐노피 ↔ L8 이음매 ${n}점 · ${Math.round(performance.now() - t0)}ms`); }   // (2026-12-13 사용자: 연결부 티 안 나게)
   const [terrTex, bldgTex] = await texJob;
   // 첫 화면(opening.js)이 뜬 뒤에 GPU 를 쓰는 짓기를 시작 (같은 GPU 쓰레드라 짓는 동안 첫 화면이 가끔 멈칫함 — 기다리는 화면 동안 짓고, 트리거 뒤 글자 · 길은 다 지은 뒤에만 — 2026-11-30)
   if (window.__opening && !window.__opening.gone) { setLoad(0.5, "세계를 지을 준비 …"); await Promise.race([window.__opening.buildP, new Promise((r) => setTimeout(r, 8000))]); }
@@ -497,10 +502,22 @@ async function boot() {
       for (const [x, y, z, h, w] of veg.spotsAll || []) add(x, z, w * 0.5 + 0.8, y + h + 0.6); for (const q of [...(life.stats?.poleAt || []), ...(life.stats?.lampAt || [])]) { const x = q.x ?? q[0], z = q.z ?? q[1]; add(x, z, 1.4, (field.at(x, z) ?? 0) + 11); } }
     const i = Math.floor(p.x / 8), j = Math.floor(p.z / 8); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of softCells.get(`${i + a},${j + b}`) || []) if (p.y < q[3] && (q[0] - p.x) ** 2 + (q[1] - p.z) ** 2 < q[2] * q[2]) return true; return false;
   }
-  const tour = createTour({ path, stops, text, camera, house, hm: hmAll, dongInfo, sea: SEA, hud, sunDir: () => env.state.sunDir , depotLine: man.depot_in, depotMouth: man.depot_mouth, rayHit: (...a) => phys?.rayHit(...a) ?? null, soft: (p) => softHit(p), onStop: (sp, k) => SH.onStop?.(sp, k), onFly: (i, u, L) => flyFx(i, u, L)});
+  const tour = createTour({ path, stops, text, camera, house, hm: hmAll, dongInfo, sea: SEA, hud, sunDir: () => env.state.sunDir , depotLine: man.depot_in, depotMouth: man.depot_mouth, rayHit: (...a) => phys?.rayHit(...a) ?? window.__mray?.(...a) ?? null, soft: (p) => softHit(p), onStop: (sp, k) => SH.onStop?.(sp, k), onFly: (i, u, L) => flyFx(i, u, L)});
   plat.onSwap = (n) => tour.resetEnds?.(n);
-  const phEdit = createPhotoEdit({ camera, dom: renderer.domElement, tour, hud, field, isTour: () => mode === "tour" });   // 동마다 실사 사진 각도 잡기 (📷 · J)
+  const phEdit = { update() {}, active: () => false, cancel() {} };   // (사진 각도 잡기 J 는 뺌 — 2026-12-12 사용자. 잡아 둔 각도는 발표.json 그대로, 도구는 photoedit.js 에 남음)
   const dongOpen = createDongOpen({ scene, camera, dongIn: () => dongIn, tour, post, fog: env.U.uFogColor.value, hm: hmAll });   // 실제 건물이 그 자리에서 층층이 열림
+  // 마지막 화면에서 Enter = 브릿지가 전국으로 이어지는 장면 (nationwide.js). 지도 조각은 세계가 다 뜬 뒤 조용히 받아 두고, 마지막 Station 들에서 짜 둠
+  const nation = createNationwide({ renderer, camera, man, main: routeId, text: text.outro || {}, sunDir: () => env.state.sunDir, loadExt: async () => {      // 연장 브릿지 (present/tools/nation_bridge.py) — 우리 브릿지와 같은 재질로 묶고 25m 칸으로 나눔 (한 칸씩 놓이게)
+      const [g, J] = await Promise.all([loadGLB("/data/발표/구운빛/연장.glb"), fetch("/data/발표/구운빛/연장.json").then((r) => r.json())]), line = J.centerline, ms = [], D = [0], rest = () => new Promise((r) => setTimeout(r, 25)); g.updateMatrixWorld(true); const all = []; g.traverse((o) => { if (o.isMesh) all.push(o); }); let sub = new THREE.Group(), nt = 0;      // (한꺼번에 묶으면 0.3초 멈칫 → 조금씩)
+      for (let k = 0; k <= all.length; k++) { if (k === all.length || (nt > 0 && nt + all[k].geometry.attributes.position.count > 130000)) { const bk = mergeByClass(sub); if (bk.paint) bridgeSU(bk.paint, line); ms.push(...meshesFromBuckets(bk, "L99")); sub = new THREE.Group(); nt = 0; await rest(); } if (k < all.length) { sub.add(all[k]); nt += all[k].geometry.attributes.position.count; } }
+      for (let i = 1; i < line.length; i++) D.push(D[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+      const C = 25, n = Math.ceil(D[D.length - 1] / C), group = new THREE.Group(), chunks = Array.from({ length: n }, (_, i) => { const q = new THREE.Group(); q.matrixAutoUpdate = false; q.visible = false; group.add(q); return { g: q, s: i * C }; }), cell = new Map(), near = (x, z) => { const k = `${Math.round(x / 8)},${Math.round(z / 8)}`; let v = cell.get(k); if (v === undefined) { let b = 1e9; v = 0; for (let i = 0; i < line.length; i++) { const d = (line[i][0] - x) ** 2 + (-line[i][1] - z) ** 2; if (d < b) { b = d; v = i; } } v = Math.min(n - 1, Math.floor(D[v] / C)); cell.set(k, v); } return v; };
+      for (const m of ms) { const P = m.geometry.attributes.position, I = m.geometry.index, nt = (I ? I.count : P.count) / 3, B = Array.from({ length: n }, () => []); for (let t = 0; t < nt; t++) { const a = I ? I.getX(t * 3) : t * 3, b = I ? I.getX(t * 3 + 1) : t * 3 + 1, c = I ? I.getX(t * 3 + 2) : t * 3 + 2; B[near((P.getX(a) + P.getX(b) + P.getX(c)) / 3, (P.getZ(a) + P.getZ(b) + P.getZ(c)) / 3)].push(a, b, c); }
+        B.forEach((ix, i) => { if (!ix.length) return; const q = new THREE.BufferGeometry(); for (const k in m.geometry.attributes) q.setAttribute(k, m.geometry.attributes[k]); q.setIndex(ix); const bb = new THREE.Box3(), v = new THREE.Vector3(); for (const j of ix) bb.expandByPoint(v.fromBufferAttribute(P, j)); q.boundingBox = bb; q.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); const o = new THREE.Mesh(q, m.material); o.castShadow = m.castShadow; o.receiveShadow = true; o.name = "연장 브릿지"; o.matrixAutoUpdate = false; chunks[i].g.add(o); }); await rest(); }
+      // 북쪽 골짜기 땅을 또렷하게 (바깥 지형의 위성사진은 z14 — 1화소 8m 라 낮게 날면 뭉개짐 → 이 자리만 z17)
+      try { const m = await mosaic(makeGeo(text.geo.lat0, text.geo.lon0), { x0: -800, x1: 1900, y0: 330, y1: 3900 }, 17, "sat", { conc: 6 }); if (m.ok > 60) { const t = orthoTexture(m); renderer.initTexture(t); GROUND_HI.tHi.value = t; GROUND_HI.uHB.value.copy(t.userData.bounds); log(`북쪽 골짜기 위성사진 z17 ${m.ok}장`); } } catch (e) { console.warn("[발표] 북쪽 골짜기 위성사진", e); }
+      group.visible = false; scene.add(group); log(`연장 브릿지 ${Math.round(D[D.length - 1])}m · ${n}칸 · 삼각형 ${Math.round(J.tris / 1000)}천`); return { line, D, chunks, group }; }, canStart: () => mode === "tour" && tour.state.phase === "outro" && !!tour.state.thanks, toast: (m, t) => hud.toast(m, t), log });
+  setTimeout(() => nation.warm(), 25000);
   const split = createDongSplit({ onReverse: (d) => expr.reverse(d), videos: man.videos || {}, stops, tour, dongOpen, canvas: renderer.domElement, inplace: (Q.get("model") || text.model_show || "inplace") === "inplace", enabled: text.split !== false && !CAPTURE && !BENCH && Q.get("split") !== "0", isTour: () => mode === "tour", night: () => env.U.uNight.value });   // 동 설명: 사진 다음에 동을 돌며 오른쪽 공중에 모형 (누르면 층 분해) · 내부 영상
 
   // ── 걷기 (부딪힘 = 지형 높이장 + 마을 · 동 · 브릿지 · 도킹 — Rapier 물리, 못 쓰면 three-mesh-bvh) ──  ?phys=0 이면 예전 방식
@@ -540,7 +557,7 @@ async function boot() {
   renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 0 && document.pointerLockElement && memory.active()?.sc.bio) memory.throwStone(); });
   // 발표 투어: 발표.json stops[].memory 가 참이면 그 동에 멈출 때 기억 장면 (G = 밤바다 · 돌 던지기 저절로), 떠나면 원래대로
   let tourMem = false, tourThrow = 0;
-  SH.onStop = (sp) => { if (tourMem) { memory.exit(); tourMem = false; }   // (2026-12-06: 숫자 키로 다음 멈춤에 바로 가면 앞 동의 밤 기억 장면이 그대로 남았음)
+  SH.onStop = (sp) => { if (mode === "tour" && (sp.dong === "H" || sp.dong === "C")) setTimeout(() => nation.prepare(), 5000); if (tourMem) { memory.exit(); tourMem = false; }   // (2026-12-06: 숫자 키로 다음 멈춤에 바로 가면 앞 동의 밤 기억 장면이 그대로 남았음)
     if (mode === "tour" && sp?.memory && memory.scenes[sp.dong]) { memory.enter(sp.dong, true); tourMem = true; tourThrow = 1.2; } };
   // 발표 리모컨: B 또는 . = 화면을 검게 (다시 누르면 돌아옴)
   const black = document.createElement("div"); black.style.cssText = "position:fixed;inset:0;background:#000;z-index:200;display:none"; document.body.append(black);
@@ -599,7 +616,7 @@ async function boot() {
       sm.needsUpdate = false;
     };
   }
-  const colliders = phys ? [] : buildColliders([village, ...S.model]);
+  const colliders = phys ? [] : buildColliders([village, ...S.model, ...(depot?.colliders || []), ...(lmk?.colliders || []), ...(real?.colliders || [])].filter((m) => { m?.updateMatrixWorld?.(true); return m?.isMesh && m.matrixWorld.elements.every((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) < 1e-6); }));
   log(`부딪힘 ${phys ? "Rapier" : `BVH ${colliders.length}개`} ${Math.round(performance.now() - tc)}ms`);
   const player = createPlayer({ camera, dom: renderer.domElement, colliders, groundAt: (x, z) => field.at(x, z), sea: SEA, onLock: (v) => document.body.classList.toggle("locked", v), physics: phys });
   // 동 내부 체험 (interior.js, 2026-11-29 26차): 걸어서 다가가면 그 동 상세 내부 모형으로 바꿔 끼움 · I = 동 고르기 · 승강기 문 앞 숫자 키
@@ -697,9 +714,9 @@ async function boot() {
     if (!want && k < 0.01) { interior.on = false; interior.k = 0; post.opts.bloom = b.bloom; post.opts.exposure = b.exposure; post.opts.vignette = b.vignette; post.opts.ao = b.ao; post.opts.ssr = 0; env.U.uInterior.value = 0; }
   }
   const KEYS = {
-    walk: ["<kbd>WASD</kbd> 걷기", "<kbd>Shift</kbd> 뛰기", "<kbd>Space</kbd> 뛰어오르기", "<kbd>V</kbd> 날기", "<kbd>E</kbd> 타기 (플랫폼 · 엘리베이터 · 어선)", "<kbd>X</kbd> 시장에서 사기", "<kbd>M</kbd> 메뉴", "<kbd>T</kbd> 시간", "<kbd>Y</kbd> 해 지기", "<kbd>F</kbd> 전체 화면"],
+    walk: ["<kbd>WASD</kbd> 걷기", "<kbd>Shift</kbd> 뛰기", "<kbd>Space</kbd> 뛰어오르기", "<kbd>V</kbd> 날기", "<kbd>E</kbd> 타기 (플랫폼 · 엘리베이터 · 어선)", "<kbd>X</kbd> 시장에서 사기", "<kbd>M</kbd> 메뉴", "<kbd>T</kbd> 시간", "<kbd>F</kbd> 전체 화면"],
     ride: ["<kbd>마우스</kbd> 둘러보기", "<kbd>WASD</kbd> 안에서 걷기", "<kbd>E</kbd> 승강기 · 브릿지로 내리기", "<kbd>C</kbd> 시점", "<kbd>Space</kbd> 다음 동", "<kbd>M</kbd> 메뉴", "<kbd>T</kbd> 시간"],
-    tour: ["<kbd>Space</kbd> 다음", "<kbd>←</kbd> 이전", "<kbd>P</kbd> 멈춤", "<kbd>1</kbd>–<kbd>9</kbd> 동으로", "<kbd>A</kbd> 자동/수동", "<kbd>Enter</kbd> 층 분해", "<kbd>V</kbd> 내부 영상", "<kbd>X</kbd> 보기 방식", "<kbd>I</kbd> 사진 겹치기", "<kbd>J</kbd> 사진 각도 잡기", "<kbd>M</kbd> 메뉴", "<kbd>T</kbd> 시간", "<kbd>Y</kbd> 해 지기", "<kbd>R</kbd> 녹화"],
+    tour: ["<kbd>Space</kbd> 다음", "<kbd>←</kbd> 이전", "<kbd>P</kbd> 멈춤", "<kbd>1</kbd>–<kbd>9</kbd> 동으로", "<kbd>Enter</kbd> 층 분해", "<kbd>V</kbd> 내부 영상", "<kbd>X</kbd> 도면처럼 보기", "<kbd>E</kbd> 체험하기", "<kbd>M</kbd> 메뉴", "<kbd>T</kbd> 시간"],
     start: ["<kbd>클릭</kbd> · <kbd>Space</kbd> 걷기 시작", "<kbd>M</kbd> 메뉴", "<kbd>T</kbd> 시간", "<kbd>F</kbd> 전체 화면"],
   };
   KEYS.walk.push("<kbd>I</kbd> 동 안으로", "<kbd>R</kbd> 기억 장면", "<kbd>N</kbd> 나의 Space", "<kbd>K</kbd> 이 화면을 시작 투시도로", "<kbd>G</kbd> 설정", "<kbd>Z</kbd> 흑백");
@@ -722,13 +739,14 @@ async function boot() {
     b2.onclick = () => space.show();
     menu.querySelector(".modes")?.append(b2);
   }
+  function keysBack() { document.getElementById("keys").innerHTML = ["<kbd>Enter</kbd> 투어로 돌아가기", ...KEYS.walk].join(" · "); }
   function setMode(m) {
     const prev = mode; mode = m;
     if (m !== "walk" && elev.riding()) elev.cancel(player);                 // 승강기도 — 도착한 것으로
     if (m !== "walk" && boats.riding()) { const p = boats.endRide(); if (p) player.placeAt(p.x, p.z, null, p.yaw); }   // 어선을 탄 채 메뉴 · 투어 · 주거동으로 가면 내림 (돌아왔을 때 배로 튀지 않게)
     menu.classList.toggle("on", m === "menu");
     document.body.classList.toggle("walk", m === "walk"); document.body.classList.toggle("ride", m === "ride"); document.body.classList.toggle("start", m === "start");
-    document.getElementById("keys").innerHTML = (KEYS[m] || []).join(" · ");
+    document.getElementById("keys").innerHTML = (KEYS[m] || []).join(" · "); if (m === "walk" && window.__exp?.canBack?.()) keysBack();
     player.setActive(m === "walk");
     tour.setSilent(m === "walk" || m === "menu" || m === "story" || m === "start" || m === "exp" || (m === "ride" && ride.unit && !ride.unit.main));
     if (m !== "tour") phEdit?.cancel();
@@ -822,40 +840,6 @@ async function boot() {
   function applyBW() { post.opts.bw = bwOn || liveRun.film ? 1 : 0; bwBtn.classList.toggle("on", bwOn); }
   function toggleBW() { bwOn = !bwOn; try { localStorage.setItem("makes-bw", bwOn ? "1" : "0"); } catch { /* */ } applyBW(); hud.toast(bwOn ? "흑백 화면 — Z 로 끔" : "색 화면"); }
   bwBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleBW(); });
-  // ── 사진 단추 (2026-11-27 사용자: 더 실사 같은 한 장) — 장면을 멈추고 4K 로 48번, 화소 안 자리를 조금씩 옮겨 그려 평균(계단 · 반짝임 · 잡티 없는 매끈한 한 장)
-  //    → 발표/사진/사진_<시각>.png. 다 되면 오른쪽 아래 작은 그림(누르면 새 탭). 그리는 동안 화면은 멈춤(2 ~ 5초).
-  let photoBusy = false;
-  const shotBtn = document.createElement("div"); shotBtn.id = "shot-btn"; shotBtn.title = "고화질 사진 (4K · 48장 평균) — 발표/사진/ 에 저장"; shotBtn.textContent = "사진"; document.body.append(shotBtn);
-  { const st = document.createElement("style"); st.textContent = `#shot-btn{position:fixed;right:122px;top:132px;z-index:30;height:38px;min-width:24px;padding:0 11px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(16,22,28,.62);
-      color:#dfe7ec;font:600 13px/38px "Pretendard","Malgun Gothic",sans-serif;letter-spacing:.06em;cursor:pointer;user-select:none;backdrop-filter:blur(6px);text-align:center}
-    #shot-btn:hover{background:rgba(30,40,48,.8)} #shot-btn.busy{background:#f1c84c;color:#14181c;cursor:progress}
-    body.clean #shot-btn,body.st-on #shot-btn{display:none}
-    #shot-prev{position:fixed;right:18px;bottom:18px;z-index:40;width:320px;border-radius:10px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.45);cursor:pointer;background:#111;transition:opacity .6s}
-    #shot-prev img{display:block;width:100%} #shot-prev div{font:12px/1.5 "Malgun Gothic",sans-serif;color:#dfe7ec;padding:6px 10px;background:rgba(14,19,24,.9)}`; document.head.append(st); }
-  async function photoShot(longSide = 3840, samples = 48) {
-    if (photoBusy || mode === "story") return; photoBusy = true; shotBtn.classList.add("busy"); shotBtn.textContent = "0%";
-    const w = view.clientWidth, h = view.clientHeight, asp = w / Math.max(1, h);
-    const W = asp >= 1 ? longSide : Math.round(longSide * asp), H = asp >= 1 ? Math.round(longSide / asp) : longSide;
-    const taa0 = post.opts.taa; let url = null;
-    try {
-      await frame();
-      post.opts.taa = true; renderer.setSize(W, H, false); post.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix();
-      for (let k = 1; k <= samples; k++) { post.opts.accum = k; tick(performance.now(), 0); if (k % 3 === 0) { shotBtn.textContent = `${Math.round(k / samples * 100)}%`; await frame(); } }
-      post.opts.accum = samples + 1; tick(performance.now(), 0);
-      url = renderer.domElement.toDataURL("image/png");                    // 그린 바로 그 자리에서 (다음 장이 덮기 전에)
-    } catch (e) { console.warn("[발표] 사진", e); hud.toast(`사진을 못 만들었습니다: ${e.message}`, 4000); }
-    finally { post.opts.accum = 0; post.opts.taa = taa0; post.resetTAA(); resize(); photoBusy = false; shotBtn.classList.remove("busy"); shotBtn.textContent = "사진"; }
-    if (!url) return;
-    const blob = await (await fetch(url)).blob();
-    const r = await fetch("/api/photo", { method: "POST", headers: { "Content-Type": "image/png" }, body: blob }).then((x) => x.json()).catch((e) => ({ error: e.message }));
-    document.getElementById("shot-prev")?.remove();
-    const pv = document.createElement("div"); pv.id = "shot-prev"; const name = r.ok ? r.path.split(/[\\/]/).pop() : "저장 못 함 — 받기";
-    pv.innerHTML = `<img alt=""><div>${W} × ${H} · ${r.ok ? "발표/사진/" + name : name} — 누르면 크게</div>`; pv.querySelector("img").src = url; document.body.append(pv);
-    pv.addEventListener("click", () => { if (r.ok) window.open(r.url, "_blank"); else { const a = document.createElement("a"); a.href = url; a.download = `사진_${Date.now()}.png`; a.click(); } });
-    setTimeout(() => { pv.style.opacity = "0"; setTimeout(() => pv.remove(), 700); }, 12000);
-    hud.toast(r.ok ? `사진 ${W}×${H} 저장 — 발표/사진/${name}` : `사진을 서버에 저장하지 못했습니다 (${r.error}) — 그림을 눌러 받기`, 5000);
-  }
-  shotBtn.addEventListener("click", (e) => { e.stopPropagation(); photoShot(); });
   SH.toStart = async () => {
     startCam = startView(); if (!startCam) return false;
     storyLive = true; post.opts.sketch = 1; setMode("start"); placeStartCam(0);
@@ -911,6 +895,7 @@ async function boot() {
   }
   // 발표 투어로 이동하는 동안의 시점 (발판 · 창가 · 실내 — 주거동 타기와 같은 자리, 천천히 둘러봄) · 따라가기는 tour.js
   const dockWalk = createDockWalk({ walks: man.dock_walks, life: () => life, phys });                                  // 도킹 브릿지를 오가는 사람들
+  const resident = createResident({ house, plat, life: () => life, tour, stops, isTour: () => mode === "tour" });      // 플랫폼 안을 걷는 한 사람 (밖에서 보는 이동 구간)
   // 이동 카메라(tour.js flight)가 플랫폼 안 · 바로 옆에 있으면 가까운 것도 그리게
   let tvNear = false;
   function tourViewCam() { const v = !!tour.state.fly?.near || (tour.state.phase === "hold" && tour.state.t < 1.6 && tvNear); if (v !== tvNear) { tvNear = v; camera.near = v ? 0.25 : 1.5; camera.updateProjectionMatrix(); } }
@@ -930,24 +915,24 @@ async function boot() {
     return best?.u || null;
   };
 
-  const expr = createExperience({ man, stops, walks: man.dock_walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode: () => mode, setMode: (m) => setMode(m), camera, life: () => life });   // 체험하기 (도킹 브릿지로 동 안까지)
+  const expr = createExperience({ man, stops, walks: man.dock_walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode: () => mode, setMode: (m) => setMode(m), camera, life: () => life, onKeys: () => keysBack() });   // 체험하기 (도킹 브릿지로 동 안까지)
   window.__exp = expr; window.__plat = plat;
   // 이동 중 '플랫폼 알아가기' 글 · 승강기 문 (tour.js 의 구간 대본)
   const flyCap = Object.assign(document.createElement("div"), { id: "flyCap", className: "hud" }); document.body.append(flyCap); let flyKey = "";
-  function flyFx(i, u, L) { const c = mode === "tour" ? (L?.caps || []).find((q) => u >= q[0] && u < q[1]) : null, key = c ? c[2] : ""; if (key !== flyKey) { flyKey = key; if (c) flyCap.innerHTML = `<b>${c[2]}</b><span>${c[3] || ""}</span>`; flyCap.classList.toggle("on", !!c); }
-    if (L?.lift) { const f = L.lift(u); plat.setLift(f); flyFx.l = true; } else if (flyFx.l && mode !== "ride" && mode !== "exp") { flyFx.l = false; plat.setLift({ y: 0, low: 0, top: 0 }); } }
+  function flyFx(i, u, L) { const c = mode === "tour" ? (L?.caps || []).find((q) => u >= q[0] && u < q[1]) : null, key = c ? c[2] : ""; if (key !== flyKey) { flyKey = key; if (c) flyCap.innerHTML = `<b>${c[2]}</b><span>${c[3] || ""}</span>`; flyCap.classList.toggle("on", !!c); } const cs = L?.caps, on = mode === "tour" && L?.plans && cs?.length && u >= cs[0][0] - 0.01 && u < cs[cs.length - 1][1] + 0.01; planCard.set(on ? L.plans : null, c?.[4] || ""); }
+  const planCard = createPlanCard({ camera, house, url: "/data/발표/구운빛/플랫폼평면.json", log });
   // 플랫폼 타입: G동에서 두 번째 · I동에서 세 번째 타입으로 (멈춰서 동을 보는 동안 바뀜), 앞으로 돌아가면 다시
   let platAt = 0;
   // 플랫폼이 바뀌면 몇 번 플랫폼인지 잠깐 알림 (2026-12-10 사용자) — 번호 = 위 고르기 상자의 차례 (발전 사각 1 · 발전 원형 2 · 발전 라움플란 3)
-  const PLAT_NO = { "사각": 1, "원형": 2, "라움플란": 3 };
-  function platNote(t) { const n = PLAT_NO[t]; hud.toast(n ? `플랫폼 ${n} 으로 갈아탑니다` : `플랫폼이 바뀝니다`, 2600); }
+  const PLAT_NO = { "라움플란": "첫", "사각": "두", "원형": "세" };   // 여정에서 만나는 차례 (고르기 상자의 번호는 2026-12-09 사용자가 정한 1 사각 · 2 원형 · 3 라움플란)
+  function platNote(t) { const n = PLAT_NO[t]; hud.toast(n ? `${n} 번째 플랫폼으로 갈아탑니다` : `플랫폼이 바뀝니다`, 2600); }
   function platType() { if (PLATS.length < 2 || !plat.ready() || mode === "exp" || (mode !== "tour" && mode !== "ride")) return; if (mode === "ride" && ride.view === 3) return; const st = tour.state, k = st.phase === "hold" ? st.stop : st.phase === "travel" ? st.leg - 1 : st.phase === "outro" ? 99 : 0, iG = stops.findIndex((x) => x.dong === "G"), iI = stops.findIndex((x) => x.dong === "I"), w = iI >= 0 && k >= iI && PLATS[2] ? 2 : iG >= 0 && k >= iG ? 1 : 0;
     if (st.phase === "hold" && st.t < 3 && mode === "tour") return; if (w !== platAt) { const first = platAt == null || platAt < 0; platAt = w; plat.swap(PLATS[w]); if (!first) platNote(PLATS[w]); } else if (st.phase === "hold" && st.t > 6) { const n = stops[st.stop]?.dong === "F" ? 1 : stops[st.stop]?.dong === "D" ? 2 : 0; if (n && PLATS[n]) plat.load(PLATS[n]); } }
 
   let settings = null;
-  const presets = Object.keys(PRESETS);
+  const presets = Object.keys(PRESETS); let flySkip = -1e9;
   window.addEventListener("keydown", (e) => {
-    if (e.repeat && e.key !== " ") return;
+    if (e.repeat) { if (e.key === " ") e.preventDefault(); return; }          // (꾹 누르고 있으면 이동 구간이 통째로 건너뛰어졌음 — 2026-12-12)
     if (story?.active || mode === "story") return;                            // 이야기 중에는 이야기 쪽 조작만
     const k = e.key.toLowerCase();
     if (split.key(e)) { e.preventDefault(); return; }
@@ -955,7 +940,6 @@ async function boot() {
     if (k === "k" && (mode === "walk" || mode === "start")) { saveStartCam(); return; }
     if (k === "m") { setMode(mode === "menu" ? "walk" : "menu"); return; }
     if (k === "t") { settings?.resetSun?.(); const i = (presets.indexOf(env.state.preset) + 1) % presets.length; env.setPreset(presets[i]); hud.toast(`시간: ${PRESETS[presets[i]].name}`); return; }
-    if (k === "y" && settings) { const f = settings.flow() ? 0 : -1; settings.setFlow(f); hud.toast(f ? "해가 집니다 — Y 로 멈춤 · T 로 처음 시간" : "해 멈춤"); return; }
     if (k === "q") { const qs = Object.keys(QUALITY); quality = qs[(qs.indexOf(quality) + 1) % qs.length]; scale = QUALITY[quality].maxScale; applyQuality(); resize(); hud.toast(`품질: ${QUALITY[quality].name}`); return; }
     if (k === "f") { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); return; }
     if (k === "g") { settings?.toggle(); return; }
@@ -984,13 +968,15 @@ async function boot() {
       if ((e.key === " " || e.key === "ArrowRight") && ride.unit?.main) { tour.next(); e.preventDefault(); }
       return;
     }
+    if (mode === "tour" && tour.state.phase === "outro") {
+      if (e.key === "Enter" && tour.state.thanks) { if (nation.state.on) nation.stop(); else nation.start(); e.preventDefault(); return; }
+      if (nation.state.on && (e.key === "Escape" || [" ", "ArrowRight", "PageDown"].includes(e.key))) { e.preventDefault(); if (e.key === "Escape") nation.stop(); return; }
+    }
     if (mode === "tour") {
-      if (e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") { tour.next(); e.preventDefault(); }
+      if (e.key === " " || e.key === "ArrowRight" || e.key === "PageDown") { e.preventDefault();
+        if (tour.state.phase === "travel" && performance.now() - flySkip > 2200) { flySkip = performance.now(); hud.toast("이동 중입니다. 한 번 더 누르면 건너뜁니다", 2000); } else { flySkip = -1e9; tour.next(); } }
       else if (e.key === "ArrowLeft" || e.key === "PageUp") tour.prev();
       else if (k === "p") hud.toast(tour.togglePause() ? "멈춤" : "계속");
-      else if (k === "a") hud.toast(tour.toggleManual() ? "수동 진행 (Space 로 다음)" : "자동 진행");
-      else if (k === "i") { const r = tour.togglePhoto(); hud.toast(r == null ? "이 멈춤에는 원래 장소 사진이 없습니다" : r ? "원래 장소 사진 겹쳐 보기 — I 로 끔" : "사진 걷음"); }
-      else if (k === "r") toggleRecord();
       else if (/^[0-9]$/.test(e.key)) tour.jump(e.key === "0" ? 9 : +e.key - 1);
     }
   });
@@ -1173,6 +1159,9 @@ async function boot() {
     if (camera.position.distanceTo(_cp) > 60) camera.position.copy(_cp); else camera.position.lerp(_cp, Math.min(1, dt * 2.5));
     camera.lookAt(P.x - _F.x * 2, P.y - 4.2, P.z - _F.z * 2);
   }
+  let outKey = false;
+  // 지금 화면을 찍어 그 위에서 사라지게 (카메라가 지나갈 수 없는 두 자리 사이 — A동 정면 ↔ 열린 층)
+  let snapCv = null; const crossSnap = () => { const c = renderer.domElement, k = Math.min(1, 1920 / c.width); if (!snapCv) { snapCv = document.createElement("canvas"); snapCv.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:3;pointer-events:none"; c.after(snapCv); } snapCv.width = Math.round(c.width * k); snapCv.height = Math.round(c.height * k); snapCv.getContext("2d").drawImage(c, 0, 0, snapCv.width, snapCv.height); snapCv.style.transition = "none"; snapCv.style.opacity = 1; void snapCv.offsetWidth; snapCv.style.transition = "opacity .8s ease"; snapCv.style.opacity = 0; };
   function tick(now, dtFixed) {
     const dt = dtFixed ?? Math.min(0.1, (now - last) / 1000); last = now; t += dt;
     U.uTime.value = t; env.U.uCloudJit.value = post.opts.taa ? 1 : 0;   // 구름 걸음 흔들기는 TAA 가 고를 때만
@@ -1182,8 +1171,10 @@ async function boot() {
       post.opts.sketch = 1 - (k * k * (3 - 2 * k));
       if (k >= 1) { const r = sketchTween.res; sketchTween = null; post.opts.sketch = 0; r(); }
     }
+    { const en = mode === "tour" && tour.state.phase === "outro" && !!tour.state.thanks; if (en !== outKey) { outKey = en; document.getElementById("keys").innerHTML = en ? ["<kbd>Enter</kbd> 브릿지가 전국으로", "<kbd>←</kbd> 이전", "<kbd>1</kbd>–<kbd>9</kbd> 동으로", "<kbd>M</kbd> 메뉴"].join(" · ") : (KEYS[mode] || []).join(" · "); } }
+    if (nation.update(dt)) return;                                          // 브릿지가 전국으로 (마지막 화면에서 Enter) — 세계는 안 그림
     if (split.update(dt)) { sound.duck(0.18); return; }                                             // 내부 영상이 화면을 다 덮었으면 세계는 안 그림
-    if (!CAPTURE && mode !== "story" && !photoBusy) fps.frame(now, mode === "tour" ? tour.state.phase : mode);
+    if (!CAPTURE && mode !== "story") fps.frame(now, mode === "tour" ? tour.state.phase : mode);
     // 본선 주거동 = 여정 (투어 · 따라가는 시점은 카메라도), 나머지 = 왕복
     interiorStep(dt);
     plat.sky(); platType(); expr.update(dt); if (!(mode === "tour" && tour.state.phase === "travel")) flyFx(-1, 0, null); if (mode === "ride" && ride.view === 3 && ride.unit?.main && plat.ready()) { if (!plat.walk.on) plat.start(); plat.step(dt); } document.body.classList.toggle("inplat", mode === "exp" || (mode === "ride" && ride.view === 3 && !(tour.state.phase === "hold" && tour.state.t < 7)));
@@ -1191,6 +1182,7 @@ async function boot() {
     if (phEdit.active()) { /* 투어는 멈춤 */ }
     else if (mode === "tour" || (mode === "ride" && ride.unit?.main && ride.view === 1)) { tour.update(dt); if (mode === "tour") tourViewCam(); }
     else { const cp = camera.position.clone(), cq = camera.quaternion.clone(); tour.update(dt); camera.position.copy(cp); camera.quaternion.copy(cq); }
+    resident.update(dt);
     gGlow?.update();
     hud.more(mode === "walk" || mode === "ride" || (mode === "tour" && (tour.state.phase !== "hold" || !stops[tour.state.stop]?.photo || tour.state.photoOut)));
     document.body.classList.toggle("indong", mode === "walk" && !!dongIn?.isNear?.());   // 건물 안을 걸을 때는 동 설명 카드를 숨김 (왼쪽 자세한 글 띠가 화면을 가렸음 — 2026-12-10, 실 이름은 왼쪽 아래 안내)
@@ -1241,6 +1233,7 @@ async function boot() {
     else if (mode === "start") placeStartCam(t);
     else if (mode === "ride" && ride.unit) rideCamera();
     else if (mode === "menu") { const a = t * 0.03, P0 = path.at(path.L * 0.18); camera.position.set(P0.x + Math.sin(a) * 520, 260, P0.z + Math.cos(a) * 520); camera.lookAt(P0.x, 10, P0.z); }
+    nation.drive(camera);                                                   // 전국 장면의 앞부분: 우리 세계 안에서 연장 브릿지를 따라 남
     if (mode === "walk") {
       const u = elev.riding() ? null : nearUnit(), ev = u || elev.riding() ? null : elev.near(player.state.pos);
       const md = u || ev || dongIn.isInside() ? null : memory.active() ? "on" : memory.nearDong(player.state.pos);
@@ -1269,7 +1262,7 @@ async function boot() {
       if (post.opts.wet < 0.003) post.opts.wet = 0; if (post.opts.mist < 0.003) post.opts.mist = 0;
       post.opts.mistCol.copy(U.uFogColor.value).lerp(U.uSunColor.value, 0.12); }
     fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    const focus = mode === "tour" ? tour.focus() : camera.position.clone().addScaledVector(fwd, 45);
+    const focus = nation.focus() || (mode === "tour" ? tour.focus() : camera.position.clone().addScaledVector(fwd, 45));
     const dist = mode === "tour" ? camera.position.distanceTo(focus) : 55;
     env.follow(focus, THREE.MathUtils.clamp(dist * 1.25, 70, 520));
     water.update(t);
@@ -1287,9 +1280,10 @@ async function boot() {
     water.renderReflection(scene, camera, pw, ph); ARCH_U.uArchOn.value = archOn;
     post.render(scene, camera, t);
     gpuT.end();
+    nation.afterRender(); if (tour.state.cutReq) { const q = tour.state.cutReq; tour.state.cutReq = 0; if (q > 0 !== !!tour.state.cutNow) { tour.state.cutNow = q > 0; crossSnap(); } }
     if (sysScene.on) sysScene.afterRender();
     scene.matrixWorldAutoUpdate = true;
-    if (!CAPTURE && !photoBusy && Q.get("dyn") !== "0") adapt(now);
+    if (!CAPTURE && Q.get("dyn") !== "0") adapt(now);
     if ((mode === "walk" || mode === "ride") && now - miniT > 100) { miniT = now; const km = mode === "walk" ? dongIn.keymap?.(camera) : null; if (km) mini.drawPlan(km); else mini.draw(camera, units); }
     if (!reported && mode === "tour" && tour.state.phase === "outro" && tour.state.t > 2) { reported = true; if (!CAPTURE) savePerf(BENCH ? "bench" : "run").then((p) => log("FPS", p)); }
   }
@@ -1316,9 +1310,9 @@ async function boot() {
   else setMode(qm && ["walk", "ride", "tour"].includes(qm) ? qm : BENCH || CAPTURE || startStop != null ? "tour" : "menu");
   if (startStop != null && (qm || "tour") === "tour") tour.jump(+startStop);
   if (Q.get("inside") && !story?.active) { setMode("walk"); dongIn.startFromUrl(); }   // ?inside=A (&e=출입구) — 그 동 출입구 앞에서 걷기
-  if (!CAPTURE) renderer.setAnimationLoop((now) => { if (photoBusy) return; const c0 = performance.now(); tick(now); cpuMs += (performance.now() - c0 - cpuMs) * 0.08; });
+  if (!CAPTURE) renderer.setAnimationLoop((now) => { const c0 = performance.now(); tick(now); cpuMs += (performance.now() - c0 - cpuMs) * 0.08; });
   else { document.getElementById("fps").style.display = "none"; tick(performance.now(), 0); const keep = () => requestAnimationFrame(keep); keep(); }
-  window.__p = { expr, split, dongOpen, sys: sysScene, dongIn, crowdSim, photoShot, vilDet, seaFun, boats, signs, motes, spray, settings: () => settings, rain, life: () => life, elev, memory, space, sound, THREE, scene, camera, renderer, tour, fps, post, env, water, stops, path, man, dongInfo, hmAll, field, player, units, setMode, ride, village, veg, colliders, terrain, phys, birds, story: () => story, startView, SH, ARCH_U, TERR_ORTHO, skirt, roofAt,
+  window.__p = { expr, split, nation, resident, dongOpen, sys: sysScene, dongIn, crowdSim, vilDet, seaFun, boats, signs, motes, spray, settings: () => settings, rain, life: () => life, elev, memory, space, sound, THREE, scene, camera, renderer, tour, fps, post, env, water, stops, path, man, dongInfo, hmAll, field, player, units, setMode, ride, village, veg, colliders, terrain, phys, birds, story: () => story, startView, SH, ARCH_U, TERR_ORTHO, skirt, roofAt,
     step: (dt) => tick(performance.now(), dt), hud, savePerf, mode: () => mode,
     setScale: (s) => { scale = s; resize(); }, setQuality: (q) => { quality = q; scale = QUALITY[q].maxScale; applyQuality(); resize(); } };
 }

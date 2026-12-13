@@ -2,12 +2,10 @@
 //   길 = man.dock_walks (발표/도킹길.json: 브릿지 걷는 길 → 도킹 브릿지 → 동 문 안). 도킹이 없는 동은 승강기로 올라온 뒤 화면을 어둡게 하고 그 동 입구 앞으로.
 import * as THREE from "three";
 const sm = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
-export function createExperience({ man = null, stops, walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode, setMode, camera, life = () => null }) {
-  const fade = Object.assign(document.createElement("div"), { id: "exFade" }), btn = Object.assign(document.createElement("button"), { id: "exp-btn", className: "hud", textContent: "체험하기" }), back = Object.assign(document.createElement("button"), { id: "exp-back", className: "hud", textContent: "투어로 돌아가기" }), cap = Object.assign(document.createElement("div"), { id: "exCap", className: "hud" });
+export function createExperience({ man = null, stops, walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode, setMode, camera, life = () => null, onKeys = null }) {
+  const fade = Object.assign(document.createElement("div"), { id: "exFade" }), cap = Object.assign(document.createElement("div"), { id: "exCap", className: "hud" });
   const css = document.createElement("style"); css.textContent = `#exFade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:38;transition:opacity .28s}
-#exp-btn,#exp-back{position:fixed;z-index:34;padding:11px 22px;border:0;border-radius:999px;background:#d8443c;color:#fff;font:600 15px/1 "Pretendard","Noto Sans KR",system-ui,sans-serif;letter-spacing:-.01em;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .4s,transform .2s;box-shadow:0 6px 24px rgba(0,0,0,.28)}
-#exp-btn,#exp-back{right:34px;bottom:21vh}#exp-back{background:rgba(18,20,24,.82)}#exp-btn.on,#exp-back.on{opacity:1;pointer-events:auto}#exp-btn:hover,#exp-back:hover{transform:translateY(-1px)}
-#exCap{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);z-index:33;color:#fff;font:600 19px/1.4 "Pretendard","Noto Sans KR",system-ui,sans-serif;text-shadow:0 1px 14px rgba(0,0,0,.65);opacity:0;transition:opacity .4s;pointer-events:none}#exCap.on{opacity:1}`; document.head.append(css); document.body.append(fade, btn, back, cap);
+#exCap{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);z-index:33;color:#fff;font:600 19px/1.4 "Pretendard","Noto Sans KR",system-ui,sans-serif;text-shadow:0 1px 14px rgba(0,0,0,.65);opacity:0;transition:opacity .4s;pointer-events:none}#exCap.on{opacity:1}`; document.head.append(css); document.body.append(fade, cap); let canBack = false;   // 단추 없이 키로만 (2026-12-12 사용자): 투어에서 E = 체험하기 · 체험 중 Enter = 투어로 돌아가기
   const by = {}; for (const w of walks || []) by[w.dong] ||= w.pts.map((p) => new THREE.Vector3(p[0], p[1], p[2]));
   const S = { on: false, t: 0, d: null, k: -1, from: -1, ready: false, done: false }, P = new THREE.Vector3(), T = new THREE.Vector3(), L = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(house.matrixWorld);
   const avail = () => { if (getMode() !== "tour" || tour.state.phase !== "hold" || S.on) return null; const sp = stops[tour.state.stop]; return sp && sp.dong && (by[sp.dong] || dongIn.dongs.includes(sp.dong)) ? sp : null; };
@@ -36,11 +34,10 @@ function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(
             const w = dongIn.where?.(new THREE.Vector3(x, f + 1.4, z)); if (!w?.room) continue; const h = phys?.rayHit?.(last.x, f0 + 1.0, last.z, ux, 0, uz, s); if (h != null && h < s - 0.35) continue;
             player.placeAt(x, z, f + 1.1 + (last.y - f0), yaw); break; } }
         { const q0 = player.state.pos; let best = -1e9, by = yaw; for (let i = 0; i < 24; i++) { const a = yaw + (i / 24) * Math.PI * 2, fx = -Math.sin(a), fz = -Math.cos(a), h = phys?.rayHit?.(q0.x, q0.y + 1.5, q0.z, fx, 0, fz, 14), dd = h == null ? 14 : h, sc = Math.min(dd, 9) + 2.2 * Math.cos(a - yaw); if (sc > best) { best = sc; by = a; } } player.state.yaw = by; }   /* 트인 쪽을 보게 (벽을 보고 서지 않게) */ const fl = player.floorBelow(last.x, last.y + 0.9, last.z, 3), dk = dongIn.dockEntry?.(d) ?? -1; const inRoom = !!dongIn.where?.(new THREE.Vector3(player.state.pos.x, player.state.pos.y + 1.4, player.state.pos.z))?.room;   /* 실 안이 아니면(다리 끝 · 빈 곳 가장자리) 도킹 문 안으로 */
-        if (dk >= 0 && (d === "B" || !(fl > last.y - 0.7) || !inRoom)) dongIn.goto(d, dk); } else dongIn.goto(d, 0); back.classList.add("on"); setTimeout(() => dongIn.pin?.(null), 2500); hud.toast(dongIn.dongs.includes(d) ? `${d}동 안 — 화면을 눌러 둘러보고 WASD 로 걷기 · 승강기 문 앞에서 숫자 키` : "화면을 눌러 둘러보고 WASD 로 걷기", 5200); };
+        if (dk >= 0 && (d === "B" || !(fl > last.y - 0.7) || !inRoom)) dongIn.goto(d, dk); } else dongIn.goto(d, 0); canBack = true; onKeys?.(); setTimeout(() => dongIn.pin?.(null), 2500); hud.toast(dongIn.dongs.includes(d) ? `${d}동 안 — 화면을 눌러 둘러보고 WASD 로 걷기 · 승강기 문 앞에서 숫자 키` : "화면을 눌러 둘러보고 WASD 로 걷기", 5200); };
     if (last) end(); else { fade.style.opacity = "1"; setTimeout(() => { end(); setTimeout(() => { fade.style.opacity = "0"; }, 500); }, 320); }
   }
-  function toTour() { back.classList.remove("on"); const k = S.from; S.on = false; dongIn.leaveAll?.(); tour.state.paused = false; setMode("tour"); if (k >= 0) tour.jump(k); }
-  btn.onclick = (e) => { e.stopPropagation(); start(); }; back.onclick = (e) => { e.stopPropagation(); toTour(); };
+  function toTour() { canBack = false; const k = S.from; S.on = false; dongIn.leaveAll?.(); tour.state.paused = false; setMode("tour"); if (k >= 0) tour.jump(k); }
   const cl = new THREE.Vector3(), q = new THREE.Vector3(), side = new THREE.Vector3();
   // ── 체험하기의 역순 (2026-12-10 사용자: 둥지만) — 층 분해 설명이 끝나 층이 다시 조립되면: 1층 로비 → 계단으로 3층 → 캐노피로 나가 도킹 브릿지 → 플랫폼 발판
   //    → 승강기로 플랫폼 안 → 플랫폼이 떠나는 동안 안에서 (tour.departInside). Space = 건너뛰기
@@ -73,10 +70,11 @@ function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(
       if (Math.floor(t / 0.34) !== Math.floor(t1 / 0.34)) sound?.play?.("step_rock", 0.35);
       if (k > 0.55 && k < 0.6) say(R.door ? "캐노피로 나가 플랫폼 문으로" : "캐노피로 나가 도킹 브릿지를 건너 플랫폼으로"); if (k > 0.88) say("");
       if (k >= 1) { if (R.door) { R.ph = "door"; R.t = 0; R.p0 = P.clone(); R.t0 = T.clone(); fade.style.opacity = "1"; sound?.play?.("step_wood", 0.5); } else { R.ph = "down"; R.t = 0; plat.setLift({ y: 9, low: 0, top: 1 }); } } }
-    else if (R.ph === "door") { P.copy(R.p0); T.copy(R.t0); if (t > 0.36) { const ee = tour.houseEnds?.()?.e || 1; R.p0 = R.inPt.clone(); R.p0.y += R.eye ?? 1.6; R.t0 = L(ee * 6.5, R.p0.clone().applyMatrix4(_inv.copy(house.matrixWorld).invert()).y - 0.1, -0.6); R.ph = "inside"; R.t = 0; fade.style.opacity = "0"; } }
-    else if (R.ph === "inside") {   // 공간 안: 잠깐 둘러보다 (창 쪽으로 고개) → 플랫폼이 천천히 떠남 — 카메라는 그 자리에서 이어짐 (tour.departInside(pose))
+    else if (R.ph === "door") { P.copy(R.p0); T.copy(R.t0); if (t > 0.36) { R.p0 = R.inPt.clone(); R.p0.y += R.eye ?? 1.6; { const p = R.p0.clone().applyMatrix4(_inv.copy(house.matrixWorld).invert()); R.t0 = L(p.x + 1.5, p.y - 0.55, p.z - 4.6); }   /* 문에서 걸어 들어온 방향 그대로 — 맞은편 창과 침실 (예전엔 옆 수납장을 봤음) */
+      R.ph = "inside"; R.t = 0; fade.style.opacity = "0"; } }
+    else if (R.ph === "inside") {   // 공간 안: 숨 한 번 고르고 그 자리에서 걸어 둘러봄 → 거실에서 떠남 (tour.departInside(pose) 의 길)
       P.copy(R.p0); T.copy(R.t0);
-      if (t > 0.3 && t < 0.4) say("플랫폼 안 — 이제 천천히 출발합니다"); if (t >= 2.2) { R.ph = "go"; camera.position.copy(P); camera.lookAt(T); departPose(); } }
+      if (t >= 0.7) { R.ph = "go"; camera.position.copy(P); camera.lookAt(T); departPose(); } }
     else if (R.ph === "down") { const tf = Math.max(0, 5.6 - t), rise = sm(2.5, 4.5, tf); if (tf < 4.45 && 5.6 - t1 >= 4.45) sound?.ding?.();   // 체험하기의 승강기 구간을 거꾸로 (발판 → 승강기 → 내려감 → 공간 안으로)
       plat.setLift({ y: rise * 9, low: sm(0.2, 1.0, tf) * (1 - sm(2.05, 2.6, tf)), top: sm(4.4, 5.0, tf) });
       const inn = sm(0.15, 2.1, tf), out = sm(4.7, 5.6, tf), x = -4.6 + 3.8 * inn - 1.4 * out, y = -5.9 + 9 * rise; P.copy(L(x, y, 0)); const an = Math.PI * sm(2.1, 3.5, tf); T.copy(L(x + Math.cos(an) * 4, y - 0.05, Math.sin(an) * 4));
@@ -88,10 +86,11 @@ function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(
   }
   const _inv = new THREE.Matrix4();
   function unhidePeople() { for (const q of life?.()?.people || []) if (q.revHid) { q.revHid = false; q.pin = null; } }
-  function departPose() { say(""); unhidePeople(); const inv = _inv.copy(house.matrixWorld).invert(), p = P.clone().applyMatrix4(inv), tg = T.clone().applyMatrix4(inv); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); setMode("tour"); tour.departInside?.({ P: p.toArray(), T: tg.toArray(), f: camera.fov }); }
+  function departPose() { say(""); unhidePeople(); const inv = _inv.copy(house.matrixWorld).invert(), p = P.clone().applyMatrix4(inv), tg = T.clone().applyMatrix4(inv), f = camera.fov; R.on = false;   /* (화각은 투어로 바꾸기 전 값 — 바꾼 뒤 값을 쓰면 68 → 42 → 64도로 출렁였음) */
+    dongIn.leaveAll?.(); dongIn.pin?.(null); setMode("tour"); tour.departInside?.({ P: p.toArray(), T: tg.toArray(), f }); }
   async function depart() { fade.style.opacity = "1"; await wait(340); R.on = false; dongIn.leaveAll?.(); dongIn.pin?.(null); plat.setLift({ y: 0, low: 0, top: 0 }); setMode("tour"); tour.departInside?.(); await wait(120); fade.style.opacity = "0"; }
   function update(dt) {
-    const a = avail(); btn.classList.toggle("on", !!a); if (getMode() !== "walk" && getMode() !== "exp" && back.classList.contains("on")) { back.classList.remove("on"); tour.state.paused = false; }
+    if (getMode() !== "walk" && getMode() !== "exp" && canBack) { canBack = false; tour.state.paused = false; }
     if (R.on) { revStep(dt); return; }
     if (!S.on || S.t < 0) return; const t1 = S.t; S.t += dt; if (t1 < 4.45 && S.t >= 4.45) sound?.ding?.(); if (S.path && S.t > 5.7 && S.t < 5.6 + S.path.T && Math.floor(S.t / 0.3) !== Math.floor(t1 / 0.3)) sound?.play?.("step_rock", 0.4); const t = S.t, rise = sm(2.5, 4.5, t); house.updateMatrixWorld();
     if (S.door) { plat.setLift({ y: 0, low: 0, top: 0 }); if (!S.path && S.ready) { S.path = doorPath(); S.t = 5.6 + 1e-3; } if (!S.path) { const dr = house.userData.door; P.copy(L(dr.x, dr.y + 1.6, dr.zo + 0.3)); T.copy(L(dr.x, dr.y + 1.4, dr.zo + 7)); } } else
@@ -111,7 +110,11 @@ function doorPath() { const dr = house.userData.door, cr = (dongIn.climbRoute?.(
     else if (!S.path && t > TL + 0.2 && S.ready && !S.door) finish(); else if (S.door && !S.path && t > 14) finish();
     if (!S.done) { camera.position.copy(P); camera.lookAt(T); if (t > 30) finish(); }
   }
-  addEventListener("keydown", (e) => { if (e.code === "KeyE" && getMode() === "tour" && avail()) { e.stopImmediatePropagation(); start(); } if (getMode() === "exp" && R.on && (e.code === "Escape" || e.code === "Space" || e.code === "ArrowRight")) { e.preventDefault(); e.stopImmediatePropagation(); if (R.ph === "walk" && R.t > 0.5) R.t = Math.max(R.t, R.path.T); else if (R.ph === "down") R.t = 5.6; return; }
+  let skipAt = -1e9;
+  addEventListener("keydown", (e) => { if (e.code === "Enter" && canBack && getMode() === "walk") { e.preventDefault(); e.stopImmediatePropagation(); toTour(); return; }
+    if (getMode() === "exp" && e.code === "Space" && e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (getMode() === "exp" && R.on && (e.code === "Space" || e.code === "ArrowRight" || e.code === "PageDown") && performance.now() - skipAt > 2200) { skipAt = performance.now(); e.preventDefault(); e.stopImmediatePropagation(); hud.toast("둘러보는 중입니다. 한 번 더 누르면 건너뜁니다", 2000); return; }   // (무심코 한 번 눌러 통째로 빠지지 않게)
+    if (e.code === "KeyE" && getMode() === "tour" && avail()) { e.stopImmediatePropagation(); start(); } if (getMode() === "exp" && R.on && (e.code === "Escape" || e.code === "Space" || e.code === "ArrowRight" || e.code === "PageDown")) { e.preventDefault(); e.stopImmediatePropagation(); skipAt = -1e9; if (R.ph === "walk" && R.t > 0.5) R.t = Math.max(R.t, R.path.T); else if (R.ph === "down") R.t = 5.6; return; }
     if (getMode() === "exp" && (e.code === "Escape" || e.code === "Space")) { e.preventDefault(); if (S.t > 0.5) { S.t = Math.max(S.t, 5.6 + (S.path?.T || 0)); } } }, true);
-  return { update, start, reverse, rev: R, state: S, available: avail, toTour };
+  return { update, start, reverse, rev: R, state: S, available: avail, toTour, canBack: () => canBack };
 }

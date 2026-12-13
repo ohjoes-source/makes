@@ -62,6 +62,11 @@
 - **CC0**: Digital Atlas of Ancient Life — Montastrea cavernosa (PRI 13355) / Smithsonian Institution — Corallium sp.
 - 화면 코드 `web/aquarium.js` = 보기 화면의 aquarium.js 를 옮김. 화면 오른쪽 아래 출처 줄에도 저작자를 적음.
 
+## 전국 장면의 밤 불빛 (2026-12-12)
+
+- NASA Earth Observatory · Black Marble 2016 (Suomi NPP VIIRS) — NASA GIBS 지도 서비스에서 화면이 볼 때마다 직접 받음, 저장하지 않음. NASA 자료는 공개 자료이며 화면 오른쪽 아래에 출처를 적음.
+- 위성사진 = 브이월드(국토교통부), 고도 = AWS Terrain Tiles — 위와 같이 불러와 보여 주기만 함.
+
 
 ## D동 수조 물고기 3D 스캔
 D동 수직 아쿠아리움 — 쓴 3D 스캔 (크기를 줄이고 질감을 다시 구움)

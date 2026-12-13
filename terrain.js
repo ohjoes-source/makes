@@ -690,14 +690,17 @@ export function terrainMaterial(tex, field, sea) {
     Object.assign(sh.uniforms, { tTD: { value: tex.diff }, tTN: { value: tex.nor }, tTA: { value: tex.arm }, tCls: { value: field?.cTex || null }, tFld: { value: field?.fTex || null },
       uClsB: { value: field?.bounds || new THREE.Vector4(0, 0, 0, 0) }, uHasCls: { value: field ? 1 : 0 }, uSea: { value: sea } }, TERR_ORTHO);
     sh.vertexShader = sh.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vWP; varying vec3 vWN;")
+      .replace("#include <common>", `#include <common>\nvarying vec3 vWP; varying vec3 vWN; uniform vec4 uNoVeg0, uNoVeg1; uniform sampler2D tNoM;
+        vec2 noM( vec2 w ) { vec2 dd = w - uNoVeg0.xy, u = ( vec2( uNoVeg0.z * dd.x - uNoVeg0.w * dd.y, uNoVeg0.w * dd.x + uNoVeg0.z * dd.y ) - uNoVeg1.xy ) / max( uNoVeg1.zw - uNoVeg1.xy, vec2( 0.001 ) ); if ( uNoVeg1.z < uNoVeg1.x || min( u.x, u.y ) < 0.0 || max( u.x, u.y ) > 1.0 ) return vec2( 0.0 ); return texture2D( tNoM, u ).rg; }`)
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n { vec2 nm = noM( ( modelMatrix * vec4( transformed, 1.0 ) ).xz ); if ( nm.x > 0.0 ) transformed.y = min( transformed.y, mix( transformed.y, nm.y, nm.x ) ); }")      /* 동 안에 있을 때 그 건물 실 둘레의 땅 (2026-12-12 — 예전엔 건물 상자 안 땅을 통째로 지워 캐노피 밑 · 마당이 꺼져 보였음) */
       .replace("#include <project_vertex>", "#include <project_vertex>\n vWP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vWN = normalize( mat3( modelMatrix ) * objectNormal );");
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec3 vWP; varying vec3 vWN;
         uniform highp sampler2DArray tTD, tTN, tTA; uniform sampler2D tCls, tFld; uniform vec4 uClsB; uniform float uHasCls, uSea;
         uniform float uTime; uniform vec3 uSunColor; uniform float uWet; uniform float uNight; uniform float uCaustic;
-        uniform vec4 uNoVeg0, uNoVeg1; uniform float uNoTerrY;
+        uniform vec4 uNoVeg0, uNoVeg1; uniform sampler2D tNoM;
+        vec2 noM( vec2 w ) { vec2 dd = w - uNoVeg0.xy, u = ( vec2( uNoVeg0.z * dd.x - uNoVeg0.w * dd.y, uNoVeg0.w * dd.x + uNoVeg0.z * dd.y ) - uNoVeg1.xy ) / max( uNoVeg1.zw - uNoVeg1.xy, vec2( 0.001 ) ); if ( uNoVeg1.z < uNoVeg1.x || min( u.x, u.y ) < 0.0 || max( u.x, u.y ) > 1.0 ) return vec2( 0.0 ); return texture2D( tNoM, u ).rg; }
         float parcelH( vec2 c ) { vec3 p3 = fract( vec3( c.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
         vec2 tcH( vec2 p ) { p = vec2( dot( p, vec2( 127.1, 311.7 ) ), dot( p, vec2( 269.5, 183.3 ) ) ); return fract( sin( p ) * 43758.5453 ); }
         float tcCell( vec2 p, float t ) { vec2 ip = floor( p ), fp = fract( p ); float d1 = 8.0, d2 = 8.0;
@@ -759,8 +762,7 @@ export function terrainMaterial(tex, field, sea) {
         vec3 gTN; float gRough; float gAO; vec3 gWallN = vec3( 0.0, 1.0, 0.0 ); float gWallK = 0.0;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec3 P = vWP, NW = normalize( vWN );
-        if ( P.y > uNoTerrY ) { vec2 dd = P.xz - uNoVeg0.xy; vec2 lu = vec2( uNoVeg0.z * dd.x - uNoVeg0.w * dd.y, uNoVeg0.w * dd.x + uNoVeg0.z * dd.y );   // 동 내부 체험: 건물 안 1층 바닥 위로 솟은 땅은 안 그림
-          if ( lu.x > uNoVeg1.x && lu.x < uNoVeg1.z && lu.y > uNoVeg1.y && lu.y < uNoVeg1.w ) discard; }
+        { vec2 nm = noM( P.xz ); if ( nm.x > 0.97 && P.y > nm.y + 0.03 ) discard; }   // 실 안에 남은 땅 (격자가 성겨 덜 낮아진 곳)
         float slope = 1.0 - clamp( NW.y, 0.0, 1.0 );
         vec4 cl = vec4( 0.0 ), fl = vec4( 0.0 );
         if ( uHasCls > 0.5 ) { vec2 cu = vec2( ( P.x - uClsB.x ) * uClsB.z, ( uClsB.y - P.z ) * uClsB.w ); if ( cu.x > 0.0 && cu.x < 1.0 && cu.y > 0.0 && cu.y < 1.0 ) { cl = texture2D( tCls, cu ); fl = texture2D( tFld, cu ); } }

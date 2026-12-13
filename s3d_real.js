@@ -412,8 +412,8 @@ export async function mountReal(host, opt = {}) {
   function resize() { W = host.clientWidth || 1600; H = host.clientHeight || 900; renderer.setSize(W, H, false); composer.setSize(W, H); camera.aspect = W / H; camera.updateProjectionMatrix(); }
 
   // 자막 = 단계마다 [번호 · 이름] + 한 일(굵게, 낱말 몇 개) + 그 까닭 한 줄 — 사례: BIG 다이어그램(여섯 ~ 여덟 장, 장마다 결정 하나와 그 이유, 가장 적은 낱말, 일반 사람이 읽게)
-  const CAPS = [[0.9, "01 플랫폼", "<b>공간</b>이 움직인다.", "레일에 매달려 브릿지 아래를 지난다."], [7.8, "02 평면", "가운데에 <b>코어</b>.", "어느 방에서든 몇 걸음이면 승강기다."],
-    [14.6, "03 코어", "<b>승강기 한 번</b>에 브릿지.", "공간에서 걷는 면까지 9.9 m."], [21.6, "04 브릿지", "걷는 길, 그 옆이 <b>시장</b>.", "승강기에서 내리면 보행 영역, 한 걸음 옆이 시장 영역."],
+  const CAPS = [[0.9, "01 플랫폼", "<b>플랫폼</b>이 움직인다.", "레일에 매달려 브릿지 아래를 지난다."], [7.8, "02 평면", "가운데에 <b>코어</b>.", "어느 방에서든 몇 걸음이면 승강기다."],
+    [14.6, "03 코어", "<b>승강기 한 번</b>에 브릿지.", "플랫폼에서 걷는 면까지 9.9 m."], [21.6, "04 브릿지", "걷는 길, 그 옆이 <b>시장</b>.", "승강기에서 내리면 보행 영역, 한 걸음 옆이 시장 영역."],
     [T5 - 0.2, "05 육지", "땅에서도 <b>승강기 한 번</b>.", "브릿지 코어가 땅과 걷는 길을 잇는다."]];   // (발표.json 의 beats 와 같은 글 — 하나를 고치면 같이)
   let caps = null, capK = null, capM = null, capS = null, capOn = null;
   if (!opt.embed) { caps = document.createElement("div"); caps.style.cssText = "position:absolute;left:4.5vw;bottom:7.5vh;max-width:54vw;color:#fff;font-family:'Malgun Gothic','Apple SD Gothic Neo',sans-serif;transition:opacity .45s ease;text-shadow:0 1px 14px rgba(0,0,0,.55);pointer-events:none";

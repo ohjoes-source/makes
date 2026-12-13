@@ -110,8 +110,10 @@ export async function createPhysics({ field, rect, onLog = () => {} }) {
   const foot = new THREE.Vector3();
   function place(x, y, z) { foot.set(x, y, z); capsule.setTranslation({ x, y: y + P.r + half + 0.02, z }); }
   // desired = 이번 프레임 이동(중력 포함). 돌려줌: 실제 이동 · 땅에 닿았는지 · 밟은 주거동
-  const _d = { x: 0, y: 0, z: 0 };
+  const _d = { x: 0, y: 0, z: 0 }, idle = { n: 0, x: 0, y: 0, z: 0 };
   function move(dx, dy, dz) {
+    // 가만히 서 있을 때는 20장에 한 번만 계산 (2026-12-12 — 가구 속에 놓이면 한 번에 50ms 씩 걸려 서 있기만 해도 15fps 로 떨어졌음)
+    { const t = capsule.translation(); if (dx * dx + dz * dz < 1e-8 && dy <= 0 && idle.n > 0 && idle.x === t.x && idle.y === t.y && idle.z === t.z) { idle.n--; return { dx: 0, dy: 0, dz: 0, grounded: true, on: null }; } }
     _d.x = dx; _d.y = dy; _d.z = dz;
     ctl.computeColliderMovement(capsule, _d, R.QueryFilterFlags.EXCLUDE_SENSORS);
     const m = ctl.computedMovement();
@@ -124,7 +126,8 @@ export async function createPhysics({ field, rect, onLog = () => {} }) {
       const h = c.collider?.handle; if (h == null || c.normal1.y < 0.5) continue;
       for (const pf of platforms) if (pf.handles.has(h)) on = pf;
     }
-    return { dx: m.x, dy: m.y, dz: m.z, grounded: ctl.computedGrounded(), on };
+    const gr = ctl.computedGrounded(); if (gr && !on && dx * dx + dz * dz < 1e-8 && Math.abs(m.x) + Math.abs(m.y) + Math.abs(m.z) < 0.002) { const q = capsule.translation(); idle.n = 20; idle.x = q.x; idle.y = q.y; idle.z = q.z; } else idle.n = 0;
+    return { dx: m.x, dy: m.y, dz: m.z, grounded: gr, on };
   }
   // 주거동에 서 있으면 그 이동 · 회전만큼 사람도 (발 위치 기준)
   const _v = new THREE.Vector3();

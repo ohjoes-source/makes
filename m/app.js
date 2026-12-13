@@ -1,7 +1,8 @@
 // 휴대폰판 — 첫 화면 · 플랫폼 고르기 · 발표 세계 띄우기 · 가로형 터치 조작 · 설정.
 //   세 갈래 = Station(동 안 보기 → 내부 모형 페이지) · Synapse(플랫폼 타기) · Space(걸어서 체험) — 2026-12-10 사용자 이름.
 //   주소(해시): #ride = 플랫폼 고르기 · #ride-p12 = 12번 플랫폼으로 차고지에서 출발 · #walk(-p12) = 차고지 앞에서 걷기 · #inside = 동 고르기(내부 모형 페이지로).
-//   플랫폼 타기 = 발표 투어 모드(차고지 → 동마다 멈춤) — 동에 멈추면 'X동 체험하기'(발표의 체험하기: 승강기 → 도킹 브릿지 → 동 안 걷기).
+//   플랫폼 타기 = 발표 화면의 '플랫폼 투어'(main.js mode ride — 발표 투어 아님, 2026-12-13 사용자): 플랫폼을 타고 브릿지를 따라가며 안을 걷고(빛을 구운 세 타입),
+//     승강기로 브릿지 높이에 올라가 내림. 시점 = 플랫폼 안 · 발판 · 따라가는 카메라 · 창가.
 //   세계(main.js)는 한 번만 짓고, 그 뒤 모드 바꾸기는 window.__p 로. 플랫폼 모양은 세계를 지을 때 정해지므로 바꾸면 다시 불러옴.
 const H = window.__HOME || { title: "Makes", subtitle: "", dongs: [], mb: 0 };
 const PLATS = window.__PLATS || [];
@@ -24,7 +25,7 @@ let booted = null, mode = null, platNo = +(sget("m-plat") || 0) || (PLATS[0]?.no
 
 function renderPlats() {
   platPg.querySelector(".list").innerHTML = PLATS.map((p) =>
-    `<button class="hang tile${p.no === platNo ? " cur" : ""}" data-p="${p.no}">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" loading="lazy">` : ""}<b>${p.no}번</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "주거동 타입"}</small></button>`).join("");
+    `<button class="hang tile${p.no === platNo ? " cur" : ""}" data-p="${p.no}">${p.thumb ? `<img src="${esc(p.thumb)}" alt="" loading="lazy">` : ""}<b>${p.no}번</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "플랫폼 타입"}</small></button>`).join("");
   const cur = platPg.querySelector(".tile.cur"); if (cur) requestAnimationFrame(() => cur.scrollIntoView({ inline: "center", block: "nearest" }));
 }
 const pages = [home, platPg, pick];
@@ -77,7 +78,7 @@ function boot(m) {
   { const h1 = document.querySelector("#load h1"); if (h1) h1.textContent = m === "ride" ? "Synapse" : "Space"; }
   const q = new URLSearchParams(window.__MQ_BASE || "");
   quality = q.get("q") || "low";
-  if (m === "ride") { q.set("mode", "tour"); q.set("stop", "0"); } else q.set("mode", "walk");
+  if (m === "ride") { q.set("mode", "ride"); q.set("stop", "0"); } else q.set("mode", "walk");
   window.__MQ = "?" + q.toString();
   document.body.classList.add("mboot");
   booted = (async () => {
@@ -91,9 +92,25 @@ function boot(m) {
 }
 function waitFor(f, ms) { return new Promise((res, rej) => { const t0 = performance.now(); const tk = () => { let v = false; try { v = f(); } catch { /* */ } if (v) res(v); else if (performance.now() - t0 > ms) rej(new Error("시간 초과")); else setTimeout(tk, 120); }; tk(); }); }
 
+// 이동 카메라 길 고르기의 광선 (tour.js rayHit) — 발표는 Rapier, 폰은 부딪힘 목록의 BVH. 없으면 카메라가 마을 건물 벽 앞에 섬 (2026-12-12)
+let rayT = null;
+window.__mray = (ox, oy, oz, dx, dy, dz, far) => {
+  const P = window.__p, T3 = P?.THREE, C = P?.colliders; if (!T3 || !C?.length) return null;
+  rayT ??= { r: new T3.Ray(), l: new T3.Ray(), m: new T3.Matrix4(), v: new T3.Vector3() };
+  rayT.r.origin.set(ox, oy, oz); rayT.r.direction.set(dx, dy, dz); let best = null;
+  for (const m of C) {
+    const g = m.userData.__colG || m.geometry, bt = g?.boundsTree; if (!bt || m.userData.__off) continue;
+    if (!g.boundingBox) g.computeBoundingBox();
+    rayT.l.copy(rayT.r).applyMatrix4(rayT.m.copy(m.matrixWorld).invert());
+    if (!g.boundingBox.containsPoint(rayT.l.origin) && (!rayT.l.intersectBox(g.boundingBox, rayT.v) || rayT.v.distanceTo(rayT.l.origin) > far)) continue;
+    const h = bt.raycastFirst(rayT.l, 2); if (h && h.distance <= far && (best == null || h.distance < best)) best = h.distance;   // 2 = DoubleSide
+  }
+  return best;
+};
 // 고른 플랫폼 모양을 세계 목록(manifest)에 끼워 넣음 — m/shim.js 가 /api/manifest 를 줄 때 부름
 async function usePlatform(no) {
   const pl = PLATS.find((x) => x.no === no) || PLATS[0];
+  window.__mplat = pl?.baked || null;
   if (!pl || !window.__decoded) return;
   try {
     const dat = JSON.parse(new TextDecoder().decode(await window.__decoded(pl.file)));
@@ -101,7 +118,7 @@ async function usePlatform(no) {
       man.house = { ...(man.house || {}), mesh: dat.mesh, confirmed: dat.confirmed, door: dat.door || null };
       const all = man._plat_all || man.platforms || {};
       if (pl.baked && all[pl.baked]) { man.platforms = { [pl.baked]: all[pl.baked] }; window.__KEEP_HOUSE = false; }   // 빛을 구운 실내가 있는 세 타입
-      else window.__KEEP_HOUSE = true;                                                                          // 나머지: 고른 겉모양 그대로 (승강기 칸 · 문만)
+      else { man.platforms = {}; window.__KEEP_HOUSE = true; }                                                // 나머지: 고른 겉모양 그대로 — 구운 실내가 없으니 안 걷기는 없음 (다른 타입의 바닥을 밟게 되어 밖으로 걸어 나갔음, 2026-12-13)
     };
   } catch (e) { console.warn("[휴대폰] 플랫폼 모양을 못 읽음", pl.file, e); }
 }
@@ -109,7 +126,7 @@ async function usePlatform(no) {
 function enter(m) {
   const P = window.__p; mode = m; setHash(`${m}-p${platNo}`);
   P.dongIn?.leaveAll?.();
-  if (m === "ride") { P.setMode("tour"); P.tour.jump(0); }
+  if (m === "ride") { P.tour.jump(0); if (P.ride && !window.__mplat) P.ride.view = 2; P.setMode("ride"); }   // 구운 실내가 없는 타입은 창가에서 시작
   else { P.setMode("walk"); spawnDepot(); }
   lock(); ui();
 }
@@ -168,6 +185,7 @@ let PRESETS = null;
 function afterBoot() {
   const P = window.__p;
   document.body.classList.add("mready");
+  if (mode === "ride" && P.ride && !window.__mplat && P.ride.view === 3) P.ride.view = 2;      // 구운 실내가 없는 타입 = 창가에서 시작 (안 걷기 없음)
   // 내부 모형은 미리 받지 않음 — 플랫폼이 그 동에 멈췄을 때만 (체험하기를 빨리)
   if (P.dongIn) { origPrewarm = P.dongIn.prewarm; P.dongIn.prewarm = async () => false; }
   if (mode === "walk") waitFor(() => P.mode?.() === "walk", 15000).then(() => setTimeout(spawnDepot, 80)).catch(() => null);   // (발표가 처음 자리를 정한 뒤에)
@@ -218,6 +236,7 @@ function moveStick(e) {
   press("ShiftLeft", "Shift", d >= R * 0.98 && ny < -0.6);          // 끝까지 밀면 뛰기 (날 때는 빨리)
 }
 
+const RIDE_VIEWS = ["발판", "따라가기", "창가", "플랫폼 안"];          // main.js RIDE_VIEWS 차례 (C 키)
 const HOLD = { up: ["KeyE", "e"], down: ["KeyQ", "q"] };          // 날기: 누르는 동안 오르내림
 btns.addEventListener("pointerdown", (e) => {
   const b = e.target.closest("button"); if (!b) return; e.preventDefault();
@@ -225,11 +244,14 @@ btns.addEventListener("pointerdown", (e) => {
   if (HOLD[a]) { press(...HOLD[a], true); b.setPointerCapture?.(e.pointerId); return; }
   if (a === "jump") tap("Space", " ");
   else if (a === "e") tap("KeyE", "e");
-  else if (a === "next" || a === "skip") tap("Space", " ");
+  else if (a === "q") tap("KeyQ", "q");
+  else if (a === "view") tap("KeyC", "c");
+  else if (a === "next") { if (P?.tour?.state?.phase === "travel") P.tour.next(); else tap("Space", " "); }   // 이동 중 = 한 번에 도착 (발표 화면 키보드는 두 번 눌러야 건너뜀)
+  else if (a === "skip") { tap("Space", " "); if (window.__exp?.rev?.on) tap("Space", " "); }
   else if (a === "restart") P?.tour?.jump(0);
   else if (a === "story") openStory(P?.stops?.[P?.tour?.state?.stop]?.dong);
-  else if (a === "exp") $("#exp-btn")?.click();
-  else if (a === "back") $("#exp-back")?.click();
+  else if (a === "exp") window.__exp?.start?.();
+  else if (a === "back") window.__exp?.toTour?.();
   else if (a === "land") tap("KeyV", "v");
   else if (a.startsWith("f")) { const n = a.slice(1); tap("Digit" + n, n); }
   setTimeout(ui, 60);
@@ -249,7 +271,7 @@ function openSheet() {
     <h3><span><b>${mode === "walk" ? "Space" : "Synapse"}</b><small>${mode === "walk" ? (fly ? "날아다니는 중" : "걸어서 체험") : `플랫폼 ${platNo}번${m === "walk" || m === "exp" ? " · 동 안" : ""}`}</small></span><button data-a="close">닫기</button></h3>
     <button class="it" data-a="home">처음 화면으로<small>Station · Synapse · Space</small></button>
     <button class="it" data-a="map">내가 다닌 지도 보기</button>
-    ${m === "tour" ? `<button class="it" data-a="plat">플랫폼 바꾸기<small>지금 ${platNo}번</small></button>` : ""}
+    ${m === "ride" ? `<button class="it" data-a="plat">플랫폼 바꾸기<small>지금 ${platNo}번</small></button>` : ""}
     ${m === "walk" ? `<button class="it" data-a="fly" aria-pressed="${fly}">날아다니기<i class="sw"></i></button>` : ""}
     <div class="grp"><span>시간</span><div class="chips">${times.map(([k, n]) => `<button data-time="${k}" aria-pressed="${k === curT}">${n}</button>`).join("")}</div></div>
     <div class="grp"><span>화질</span><div class="chips">${QUAL.map(([k, n]) => `<button data-q="${k}" aria-pressed="${k === quality}">${n}</button>`).join("")}</div><p class="sub">가볍게는 배터리와 열을 아껴요. 선명하게는 최신 휴대폰에서만 권해요.</p></div>
@@ -284,22 +306,24 @@ let lastSig = "";
 function ui() {
   const P = window.__p; if (!P) return;
   const m = P.mode?.(), ts = P.tour?.state || {}, fly = m === "walk" && !!P.player?.state?.fly;
-  const expB = $("#exp-btn"), backB = $("#exp-back");
   document.body.classList.toggle("m-km", m === "walk" && !!P.dongIn?.isInside?.());   // 동 안 = 키맵 (그 층 평면 + 내 자리 — main.js 미니맵이 그림)
   const B = [];
-  if (m === "tour") {
-    const sp = P.stops?.[ts.stop], expOn = !!expB?.classList.contains("on");
+  const rv = P.ride || {}, pl = window.__plat, inP = m === "ride" && rv.view === 3 && !!rv.unit?.main && !!pl?.ready?.();
+  if (m === "ride") {
+    const sp = P.stops?.[ts.stop];
+    if (!inP && ts.phase !== "travel" && rv.unit) B.push(["e", "플랫폼에서 내리기", ""]);                   // 구운 실내가 없거나 다른 시점 — 플랫폼 옆 브릿지로 (발표 화면 E)
+    if (inP && !pl.walk?.anim) { if (pl.atTop?.()) B.push(["e", ts.phase === "travel" ? "멈추면 내릴 수 있어요" : "브릿지에 내리기", ts.phase === "travel" ? "" : "big"], ["q", "플랫폼으로 내려가기", ""]); else if (pl.nearLift?.()) B.push(["e", "승강기 타기", "big"]); }
     if (ts.phase === "hold") {
-      if (expOn && sp?.dong) B.push(["exp", `${sp.dong}동 체험하기`, "big"]);
       if (sp?.dong && STORY[sp.dong]) B.push(["story", "스토리 보기", "story"]);
       const last = ts.stop >= (P.stops?.length || 1) - 1;
-      B.push(last ? ["next", "전체 모습 보기", expOn ? "" : "big"] : ["next", ts.stop === 0 ? "출발" : "다음 동", expOn ? "" : "big"]);
-      if (sp?.dong && !P.dongInfo?.[sp.dong]?.depot && warmed !== sp.dong && origPrewarm) { warmed = sp.dong; origPrewarm(sp.dong).catch?.(() => null); }   // 그 동 내부 모형을 미리
+      B.push(last ? ["next", "전체 모습 보기", ""] : ["next", ts.stop === 0 ? "출발" : "다음 동", ""]);
+      if (sp?.dong && !P.dongInfo?.[sp.dong]?.depot && warmed !== sp.dong && origPrewarm) { warmed = sp.dong; origPrewarm(sp.dong).catch?.(() => null); }   // 그 동 내부 모형을 미리 (브릿지에 내려 걸어 들어갈 때)
     } else if (ts.phase === "travel") B.push(["next", "바로 도착", ""]);
     else if (ts.phase === "outro") B.push(["restart", "처음부터", "big"]);
+    B.push(["view", `시점 · ${RIDE_VIEWS[rv.view] ?? ""}`, ""]);
   } else if (m === "exp") B.push(["skip", "건너뛰기", ""]);
   else if (m === "walk") {
-    if (backB?.classList.contains("on")) B.push(["back", "플랫폼으로 돌아가기", "big"]);
+    if (window.__exp?.canBack?.()) B.push(["back", "플랫폼으로 돌아가기", "big"]);
     const pr = $("#prompt"), lift = $("#inLift");
     if (!fly && pr && pr.classList.contains("on") && /<kbd>E<\/kbd>/.test(pr.innerHTML)) B.push(["e", pr.textContent.replace(/^\s*E\s*/, "").split("—")[0].trim() || "타기", "big"]);
     if (lift && lift.style.display === "block") {
@@ -317,10 +341,10 @@ function ui() {
     btns.innerHTML = (fl.length ? `<div class="row">${fl.map(bt).join("")}</div>` : "") + rest.map(bt).join("");
   }
   if (m === "walk") applyFov(false);
-  const stickOn = m === "walk";
+  const stickOn = m === "walk" || inP;
   stick.style.display = stickOn ? "" : "none";
   document.body.classList.toggle("m-stick", stickOn); document.body.classList.toggle("m-fly", fly);
-  document.body.classList.toggle("m-walk", m === "walk"); document.body.classList.toggle("m-tour", m === "tour");
+  document.body.classList.toggle("m-walk", m === "walk"); document.body.classList.toggle("m-tour", m === "ride");
 }
 
 // ── 시작 ──
@@ -432,7 +456,7 @@ function openPlanPv(no) {
   const p = PLATS.find((x) => x.no === no); if (!p) return;
   const i = PLATS.indexOf(p);
   pv.innerHTML = `<div class="pvc">
-    <div class="pvh"><b>${p.no}번 플랫폼</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "주거동 타입"} · 1층 평면</small></div>
+    <div class="pvh"><b>${p.no}번 플랫폼</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "플랫폼 타입"} · 1층 평면</small></div>
     <div class="pvimg">${p.plan ? `<img src="${esc(p.plan)}" alt="${p.no}번 플랫폼 평면">` : p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : ""}</div>
     <div class="pvb">
       <button data-a="prev" ${i <= 0 ? "disabled" : ""} aria-label="이전 플랫폼">‹</button>

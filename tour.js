@@ -80,13 +80,15 @@ export function resolveStops(text, man, path, routeId, doorX = null) {
 export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea, hud, onStop, depotLine = null, depotMouth = null, rayHit = () => null, soft = () => false, sunDir = () => new THREE.Vector3(0, 1, 0), onFly = null }) {
   const route = text.route || {};
   const v = route.speed || 18, vmax = route.max_speed || 34;
-  const legs = [];
+  const legs = [], LEG_T = { A: 18, E: 14, F: 14, G: 21, D: 30, I: 30, H: 14, C: 27 };                       // 이동 구간의 최소 초 (보여 줄 것이 다 들어가게)
   let prev = stops.length && stops[0].s < 30 ? stops[0].s : 0;
   for (let i = 0; i < stops.length; i++) {
     const D = Math.max(0, stops[i].s - prev);
     let T = Math.min(22, Math.max(i === 0 ? 6 : D > 60 ? 11.5 : 9, D / v));
+    T = Math.max(T, LEG_T[stops[i].dong] || 0);
     if (D / T > vmax) T = D / vmax;
-    legs.push({ from: prev, to: stops[i].s, T: D < 1 ? 0 : T, D });
+    if (depotLine && i && i === stops.length - 1) T = Math.max(3.4, Math.min(T, 4.5));                         // 마지막 차고지까지는 짧게 (2026-12-12 사용자: 감사합니다가 나오기까지 너무 김)
+    legs.push({ from: prev, to: stops[i].s, T: D < 1 ? 0 : T, D, last: !!(depotLine && i && i === stops.length - 1) });   // last = 차고지까지는 멈추지 않고 그대로 들어감 (2026-12-13 사용자: 도착과 들어가는 사이 텀)
     prev = stops[i].s;
   }
   const st = {
@@ -166,47 +168,72 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
     let sd = 1, bs = -1; for (const k of [1, -1]) { let n = 0; for (const x of [2, 3.5, 5]) if (glass(e * x, -6.2, 0, 0, k, 8)) n++; if (n > bs) { bs = n; sd = k; } }
     return (ends = { e, z: zz, sd, t: performance.now() });
   }
+  // 구간마다 보여 주는 것 하나 (2026-12-12 사용자: 이동 구간마다 무엇을 보여 줄지 · 겹치지 않는지) — 예전엔 유리 끝으로 거실에 들어가는 장면이 다섯 구간(A · E · F · I · C)에서 되풀이됐음.
+  //   A 첫 공간 안을 둘러보고 떠남(둥지가 뒤로 멀어짐) · E 첫 공간이 앞을 지나감(크기) · F 코어를 따라 위로(공간 ↔ 브릿지) · G 브릿지 위 길과 시장 → 바다 위 고리 · D 둘째 공간 안(평면 설명) · I 둘째 공간 안에서 움직이는 풍경(창가 → 앞 창) · H 마주 오는 셋째 공간(겉) · C 셋째 공간 안(휘어진 벽)
+  //   arr() = 마지막 자리: 플랫폼을 사이에 두고 다음 Station 쪽을 봄 (그 동의 반대편 위). 앞 8칸 = [u, 자리 3, 보는 점 3, 화각], 9번째 1 = 보는 점이 그 동
   const SCRIPT = {
-    A(k, { s, h, dt }) {                                                         // 바깥을 한 바퀴 — 레일에 매달린 공간
-      k(0, [-34, 13 + h, 18 * s], [6, -3, 0]); k(0.3 + dt, [-12, -1 + h, 25 * s], [0, -5, 0], 40); k(0.58 + dt, [15, -5 + h, 18 * s], [0, -5.4, 0], 42); k(0.8, [27, -2 + h, 4 * s], [0, -4.6, 0], 40); k(1, [30, 4 + h, -15 * s], [2, -3, 0], 42); return true; },
-    F(k, { s, h, e, z, dt }) { if (e >= 0) return false;                          // 유리 끝 → 거실 → 승강기를 타고 → 브릿지 위
-      k(0, [-30, 10 + h, 18 * s], [0, -4, 0]); k(0.19 + dt, [-17, -4.8, 2 * s], [0, -6, 0], 50); k(0.31 + dt, [-8.4, -6.0, z], [0, -6.3, 0], 60); k(0.41, [-4.6, -5.95, 0.1], [1, -6.15, 0], 66); k(0.5, [-2.9, -5.95, 0], [2, -6.0, 0], 66); k(0.58, [-0.9, -5.95, 0], [2.4, -6.0, 0], 66); k(0.65, [-0.9, -4.6, 0], [0.4, -4.7, -3], 66); k(0.77, [-0.9, 2.2, 0], [-3.5, 2.3, -2.2], 66); k(0.83, [-0.9, 3.08, 0], [-7, 3.0, -0.2], 64); k(0.91, [-2.25, 3.1, 0], [-14, 2.4, 0.6 * s], 62); k(1, [-2.4, 3.15, 0.1 * s], [-20, 2.0, 5 * s], 60); return true; },
-    G(k, { s, h }) {                                                            // 발판에 서서 브릿지 위를 보며 → 하늘로
-      k(0, [-36, 16 + h, 16 * s], [14, -2, 0]); k(0.14, [-19, 10, 4 * s], [22, 0, 0], 46); k(0.22, [-4.5, 5.8, 0.2], [30, 1.2, 0], 55); k(0.3, [3.0, 3.35, 0], [34, 1.4, 0], 60); k(0.46, [3.4, 3.2, 0], [34, 1.8, 6 * s], 62); k(0.6, [0, 12, 3 * s], [24, -2, 4 * s], 54); k(0.77, [-6, 46 + h, 10 * s], [10, -6, 0], 44); k(1, [14, 20 + h, 38 * s], [4, -4, 0], 42); return true; },
-    D(k, { s, h, e, dt }) {                                                      // 두 번째 타입: 물 위를 낮게 → 로지아로 들어가 거실 · 부엌 · 침실 → 반대편 창으로
-      k(0, [-28, 8 + h, 26 * s], [4, -4, 0]); k(0.12, [-14, -6, 24 * s], [2, -5, 0], 40); k(0.23 + dt, [9, -9 + h * 0.5, 16 * s], [0, -6, 0], 46); if (e > 0) return false;
-      k(0.34, [-21, -6.2, -1.5], [0, -6, 0], 50); k(0.42, [-9.5, -6.0, -0.2], [0, -6.3, -0.4], 60); k(0.475, [-6.2, -5.9, -0.7], [-1, -6.4, -1.4], 64); k(0.52, [-5.0, -5.85, -1.9], [-1, -6.4, -1.6], 66); k(0.56, [-3.9, -5.9, -2.3], [-2.2, -6.7, 0.4], 66); k(0.61, [-1.5, -6.0, -2.2], [2, -6.2, -2.2], 66); k(0.67, [0.8, -6.0, -2.2], [1.8, -6.4, -1.4], 66); k(0.715, [1.9, -6.0, -2.65], [4.4, -6.4, -2.2], 66); k(0.77, [3.0, -6.0, -2.2], [4.8, -6.9, 0.2], 66); k(0.83, [4.6, -5.95, -1.75], [7, -6.2, -0.2], 66); k(0.875, [6.2, -5.95, -0.35], [12, -6.0, 0], 62); k(0.92, [12, -5.4, 1], [0, -5.4, 0], 52); k(1, [21, 3 + h, 20 * s], [2, -4, 0], 42); return true; },
-    I(k, { s, h, e, z, sd, dt }) { if (!e) return false;                        // (2026-12-10 사용자: D → I 는 플랫폼 안을 돌아다니며 안에서 밖을) — 유리 끝으로 들어가 옆 창 · 앞 유리로 지나가는 마을 → 나와서 위로
-      k(0, [e * 32, 12 + h, 22 * s], [e < 0 ? 4 : 0, -3, 0]); k(0.17 + dt, [e * 20, -4.6, 2 * s], [0, -5.8, 0], 50); k(0.27 + dt, [e * 9, -6.1, z], [-e * 2, -6.4, 0], 60); k(0.35, [e * 5.4, -6.15, z], [-e * 5, -6.8, 0], 66);
-      k(0.46, [e * 4.9, -6.15, z], [e * 2.5, -6.3, -30 * sd], 66); k(0.57, [e * 3.4, -6.15, z], [-e * 1.5, -6.1, -40 * sd], 64);   /* 유리 벽은 sd 반대쪽 */ k(0.67, [e * 5.2, -6.1, z], [e * 40, -6.0, 8 * sd], 62); k(0.78, [e * 7.2, -6.0, z], [e * 60, -4.5, 0], 58);
-      k(0.88, [e * 19, -4.6, 3 * s], [0, -5.6, 0], 50); k(1, [e * 20, 6 + h, 30 * s], [0, -4, 0], 42); return true; },
-    H(k, { s, h, dt }) {                                                         // 세 번째 타입: 둥근 공간을 감아 돎
-      k(0, [-24, 7 + h, 20 * s], [0, -4, 0]); k(0.3 + dt, [2, -1 + h, 22 * s], [0, -5, 0], 42); k(0.56 + dt, [19, -2 + h, 11 * s], [0, -5.4, 0], 42); k(0.78, [27, 8 + h, 5 * s], [0, -4, 0], 42); k(1, [30, 17 + h, 8 * s], [0, -2, 0], 42); return true; },
-    C(k, { s, h, e, z, sd, dt }) { if (!e) return false;                          // 둥근 공간 안: 휘어진 벽을 따라
-      k(0, [e * 32, 12 + h, 22 * s], [e < 0 ? 4 : 0, -3, 0]); k(0.32 + dt, [e * 20, -4.6, 2 * s], [0, -5.8, 0], 50); k(0.44 + dt, [e * 9, -6.0, z], [-e * 2, -6.3, 0], 60); k(0.53, [e * 5.2, -5.95, z], [-e * 3, -6.5, -1.5 * sd], 66); k(0.66, [e * 4.4, -5.95, z], [e * 2.2, -6.3, 8 * sd], 66); k(0.8, [e * 5.8, -5.95, z], [e * 14, -6.2, 5 * sd], 63); k(1, [e * 21, -3, 4 * s], [0, -5.4, 0], 48); return true; },
+    A(k, { s, h, D, dt }) {                                                        // 첫 공간 안 (둥지에서 걸어 들어오지 않고 바로 떠날 때 — 걸어 들어오면 flightKeys 의 L.pose 길)
+      k(0, [-34, 6 + h, 24 * s], [0, -4, 0]); k(0.17, [-20, -4.8, 3 * s], [0, -6, 0], 50); k(0.27, [-9, -6.1, 0.1], [0, -6.3, -0.2], 60); k(0.36, [-5.0, -6.1, -0.1], [1, -6.3, -1.2], 66);
+      k(0.5, [-3.9, -6.1, -0.5], [-2.6, -6.3, -6], 66); k(0.62, [-4.1, -6.1, -0.2], [-12, -6.1, -5], 64); k(0.76, [-5.0, -6.15, 0], [-1, -6.3, -2.6], 64); k(0.85, [-10.5, -5.9, 0.2], [0, -6.1, 0], 54); k(0.93, [-18.5 + dt * 120, -5.2, 2.2 * s], [0, -5.8, 0], 50); k(1, [-26, -3 + h * 0.3, 13 * s], D, 44, 1); return true; },
+    E(k, { s, h, dt }) {                                                        // 첫 공간의 겉: 카메라는 앞에서 기다리고 공간이 앞을 지나감
+      k(0, [32, 5 + h, 21 * s], [0, -4, 0], 40); k(0.3, [17, -3 + h * 0.4, 20 * s], [0, -5, 0], 40); k(0.5, [3, -5.2 + h * 0.2, 14.5 * s], [0.6, -5.5, 0], 42); k(0.74, [-5.5 + dt * 200, -5.4 + h * 0.2, 13 * s], [-1.6, -5.7, 0], 42);   /* 바짝 — 큰 창 안을 걷는 사람이 보이게 */ k(1, [-21 + dt * 200, -3.5 + h * 0.5, 15 * s], [2, -4.6, 0], 44); return true; },
+    F(k, { s, h }) {                                                             // 공간 높이 → 코어를 따라 → 브릿지 걷는 길
+      k(0, [-24, 2 + h, 22 * s], [0, -4, 0]); k(0.24, [-7, -6, 16 * s], [0, -6, 0], 44); k(0.4, [-1, -4.6, 15.5 * s], [0, -4.6, 0], 46); k(0.62, [4, 4.5, 15.5 * s], [0, 1.6, 0], 48); k(0.8, [4.5, 8.6 + h * 0.2, 14 * s], [0, 2.4, 0], 46); k(1, [1, 9.6 + h * 0.3, 15.5 * s], [0, 2.2, 0], 44); return true; },
+    G(k, { s, h, arr }) {                                                        // 발판에 서서 브릿지 위를 보며 → 하늘로 올라 바다 위 고리와 탑
+      k(0, [-36, 16 + h, 16 * s], [14, -2, 0]); k(0.14, [-19, 10, 4 * s], [22, 0, 0], 46); k(0.22, [-4.5, 5.8, 0.2], [30, 1.2, 0], 55); k(0.3, [3.0, 3.35, 0], [34, 1.4, 0], 60); k(0.5, [3.4, 3.2, 0], [34, 1.8, 5 * s], 62); k(0.62, [-2, 13, 3 * s], [34, -1, 3 * s], 54); k(0.8, [-26, 40 + h, 16 * s], [40, -4, 0], 44); arr(40, 26); return true; },
+    D(k, { s, h, arr }) {                                                        // 둘째 공간 안 (2026-12-12 사용자: G → D 에서 두 번째 플랫폼 내부를 설명 · 평면을 첫 공간과 나란히): 바깥 마루 → 거실 → 부엌 · 창밖 바다 → 침실 → 앞 창으로 나가 D동 (부엌 쪽 통로 z −2.4 를 지남 — 눈높이에서 벽 · 수납과 0.35m 넘게)
+      k(0, [-32, 9 + h, 24 * s], [0, -4, 0]); k(0.12, [-22, -5.4, 5 * s], [0, -6, -0.4], 48); k(0.195, [-10.5, -5.85, -0.1], [0, -6.2, -0.8], 58); k(0.24, [-7.0, -5.85, -0.2], [0, -6.2, -1.2], 62); k(0.275, [-5.4, -5.9, -1.1], [0, -6.2, -1.0], 64); k(0.325, [-4.5, -5.9, -2.0], [-0.5, -6.5, 1.0], 66);
+      k(0.4, [-3.4, -5.9, -2.1], [0.4, -6.3, 0.2], 66); k(0.46, [-2.0, -5.9, -2.05], [2.4, -6.2, -2.9], 66); k(0.52, [-0.4, -5.9, -2.35], [1.6, -6.15, -5.2], 66); k(0.58, [1.4, -5.9, -2.55], [4.4, -6.3, -2.6], 66); k(0.63, [2.9, -5.9, -2.35], [5.2, -6.8, -0.4], 66); k(0.68, [4.3, -5.9, -1.6], [8, -6.3, -0.6], 66); k(0.725, [5.7, -5.9, -0.5], [14, -6.0, 0], 62); k(0.8, [12.5, -5.4, 0.4 * s], [24, -4.5, 0], 54); k(0.89, [20, 3 + h, 5 * s], [36, -3, 0], 46); arr(34, 15); return true; },
+    I(k, { s, h, arr }) {                                                        // 둘째 공간 안에서 움직이는 풍경을 봄 (2026-12-13 사용자: D → I 는 플랫폼 밖만 보여 줬음): 바깥 마루로 들어가 거실 → 뒤 유리 너머로 지나온 길이 멀어짐 → 부엌 바 옆 창으로 마을 · 바다가 지나감 → 침실 앞 창으로 다음 Station 이 다가옴 → 나와서
+      k(0, [-30, 8 + h, 22 * s], [0, -4, 0]); k(0.11, [-22, -5.4, 5 * s], [0, -6, -0.4], 48); k(0.17, [-10.5, -5.85, -0.1], [0, -6.2, -0.6], 58); k(0.215, [-6.8, -5.85, 0.1], [0, -6.2, 0], 62);
+      k(0.255, [-4.2, -5.9, 0.5], [-3, -6.1, 8], 66); k(0.3, [-2.9, -5.95, 0.5], [-12, -6.0, 4], 66); k(0.34, [-2.6, -5.95, 0.5], [-14, -6.0, 0.2], 66); k(0.405, [-2.8, -5.95, 0.3], [-14, -6.0, -1.6], 66);
+      k(0.465, [-1.8, -5.9, -1.5], [-1, -6.1, -8], 66); k(0.55, [-0.8, -5.9, -1.95], [1.6, -6.05, -12], 66); k(0.605, [0.6, -5.9, -2.2], [4.5, -6.2, -2.6], 66); k(0.66, [2.9, -5.9, -2.35], [5.2, -6.4, -0.4], 66); k(0.71, [4.5, -5.9, -1.2], [12, -6.0, 0.4], 64); k(0.775, [5.6, -5.9, -0.5], [16, -5.8, 0], 60);
+      k(0.84, [12.5, -5.6, 3 * s], [24, -4.5, 0], 54); k(0.91, [17, 2 + h, 24 * s], [34, -3, 0], 46); arr(34, 13); return true; },   /* (나올 때 옆으로 비켜 올라감 — 걷는 판을 뚫지 않게) */
+    H(k, { s, h, dt, w = 1 }) {                                                         // 셋째 공간의 겉: 바짝 다가가 한 바퀴 — 유리 옆면 → 앞머리 밑을 낮게 지나 올려다봄 → 반대쪽 나무 살 → 뒤로 솟아 다음 Station (2026-12-12 사용자: 소극적이라 어색함)
+      k(0, [-18, 7 + h, 25 * s], [0, -4, 0], 42); k(0.15 + dt, [-3, -4.4, 15.5 * s], [0, -5.5, 0], 46); k(0.3 + dt, [8 * w, -7.6, 11.5 * s * w], [0.5, -5.5, 0], 50); k(0.43 + dt, [13.2 * w, -9.4, 2.5 * s], [0.5, -5.2, 0], 54); k(0.56 + dt, [10 * w, -8.4, -8.5 * s * w], [0.5, -5.3, 0], 52);
+      k(0.7 + dt, [-1, -5.8, -13.5 * s], [0, -5.5, 0], 48); k(0.84, [-12.5, 0.5 + h, -13.5 * s], [1, -4.8, 0], 46); k(1, [-21, 8 + h, -10 * s], [4, -4, 0], 44); return true; },
+    C(k, { s, h, arr }) {                                                        // 셋째 공간 안을 다 둘러봄: 거실(휘어진 벽 · 둥근 창) → 부엌 → 침실 → 앞 유리로 나와 다음 Station. 플랫폼은 천천히 (75m 를 32초)
+      k(0, [-30, 9 + h, 22 * s], [0, -4, 0]); k(0.085, [-19, -5, 3 * s], [0, -6, 0], 50); k(0.14, [-9, -5.95, 0.2], [0, -6.2, 0], 60); k(0.19, [-5.1, -5.95, 0], [-0.5, -6.2, -1.4], 66); k(0.25, [-4.5, -5.95, 0], [-2.2, -6.05, 2.9], 66); k(0.315, [-4.4, -5.95, -0.2], [-4.2, -6.0, 4], 66);
+      k(0.42, [-3.8, -5.95, -1.4], [0.4, -6.2, -1.6], 66); k(0.48, [-2.4, -5.95, -2.0], [0.6, -6.3, -0.6], 66); k(0.56, [-0.6, -5.95, -2.1], [2.6, -6.2, -2.6], 66); k(0.63, [1.0, -5.95, -2.1], [4.6, -6.3, -1.4], 66); k(0.7, [2.6, -5.95, -1.9], [5.0, -6.5, 0.6], 66); k(0.77, [3.0, -5.95, -1.2], [4.6, -6.3, 2.6], 66);
+      k(0.83, [4.0, -5.95, -0.3], [12, -6.0, 0], 62); k(0.89, [7.6, -5.8, 0], [18, -5.6, 0], 56); k(0.94, [12.5, -5.2, 0.6 * s], [24, -4.5, 0], 50); k(1, [15.5, -3.6 + h * 0.2, 2 * s], [40, -2, 0], 46); return true; },
   };
+  const ARR = new Set(["G", "D", "I"]);                                // 마지막에 다음 Station 을 보는 구간 = 도는 쪽이 그 동의 반대편으로 정해짐
   const CAPS = {
-    A: [[0.1, 0.48, "플랫폼", "레일에 매달려 마을을 오가는 공간"], [0.54, 0.94, "폭 7.1 m, 길이 13.7 m", ""]],
-    E: [[0.4, 0.62, "거실", "유리 끝으로 풍경이 계속 들어옵니다"], [0.64, 0.86, "한 단 낮은 자리", "둘러앉아 이야기하는 곳"]],
-    F: [[0.34, 0.52, "가운데에는 코어", "승강기와 계단"], [0.56, 0.78, "플랫폼에서 브릿지까지 9 m", "승강기 한 번"], [0.84, 0.98, "문을 나서면 브릿지", ""]],
-    G: [[0.24, 0.48, "건넘 발판", "멈추면 양쪽 시장으로 건너갑니다"], [0.6, 0.94, "위는 사람의 길, 아래는 공간의 길", ""]],
-    D: [[0.06, 0.34, "두 번째 플랫폼", "로지아를 품은 네모난 공간"], [0.5, 0.6, "거실", ""], [0.62, 0.72, "부엌과 바", "창을 보며 요리합니다"], [0.75, 0.88, "침실", "수납 벽 뒤의 조용한 자리"]],
-    I: [[0.3, 0.44, "플랫폼 안에서", "공간이 움직이는 동안"], [0.46, 0.64, "창밖으로 지나가는 마을", "공간이 움직이면 풍경을 고릅니다"], [0.66, 0.84, "어느 Station 앞에든 멈춥니다", ""]],
-    H: [[0.1, 0.5, "세 번째 플랫폼", "타원으로 휜 벽을 두른 공간"]],
-    C: [[0.44, 0.8, "휘어진 거실", "벽을 따라 바다가 돌아갑니다"]],
+    A: [[0.22, 0.4, "플랫폼 안", "가운데에는 코어, 앞에는 거실", "거실"], [0.46, 0.68, "창밖이 움직입니다", "둥지가 뒤로 멀어집니다", "거실"]],
+    E: [[0.1, 0.42, "플랫폼", "레일에 매달려 마을을 오갑니다"], [0.46, 0.9, "폭 7.1 m, 길이 13.7 m", "한 대 안에 거실, 부엌, 욕실, 침실이 다 있습니다"]],
+    F: [[0.1, 0.36, "움직이는 공간", "브릿지 밑에 매달려 다닙니다"], [0.4, 0.64, "가운데는 코어", "승강기로 9 m"], [0.68, 0.97, "위는 걷는 길", "문을 나서면 바로 브릿지"]],
+    G: [[0.2, 0.56, "브릿지 위", "가운데로 플랫폼이 지나고, 양옆은 걷는 길과 시장입니다"], [0.62, 0.94, "바다 위로 이어진 길", "한 바퀴 2 km"]],
+    D: [[0.04, 0.19, "두 번째 플랫폼", "코어는 첫 번째와 같은 자리, 방은 다르게 놓았습니다"], [0.2, 0.28, "바깥 마루", "거실 끝 1.2 m, 지붕이 덮인 마당입니다", "바깥 마루"], [0.29, 0.43, "거실", "첫 번째와 달리 바닥이 한 높이로 이어집니다", "거실"], [0.45, 0.57, "부엌", "코어 벽에 싱크를, 바다 쪽 창에 바를 두었습니다", "부엌"], [0.59, 0.74, "침실", "수납 벽이 거실과 나누고, 앞 창으로 바다가 보입니다", "침실"]],
+    I: [[0.25, 0.42, "플랫폼 안에서", "뒤 창으로 지나온 길이 멀어집니다", "거실"], [0.45, 0.6, "움직이는 거실", "부엌 창밖으로 마을과 바다가 지나갑니다", "부엌"], [0.66, 0.8, "앞 창", "다음 Station 이 다가옵니다", "침실"]],
+    H: [[0.25, 0.44, "세 번째 플랫폼", "모서리가 없는 타원입니다"], [0.46, 0.82, "휘어진 벽과 유리", "곡면 벽 세 장이 방을 감싸고, 그 사이는 유리와 나무 살입니다"]],
+    C: [[0.17, 0.36, "세 번째 플랫폼의 거실", "모서리가 없어 창밖 풍경이 끊기지 않습니다", "거실"], [0.44, 0.6, "부엌", "세 플랫폼 모두 싱크는 코어 벽에 붙습니다", "부엌"], [0.66, 0.81, "침실", "휜 벽이 침대를 감쌉니다", "침실"]],
   };
-  const LIFT = { F: (u, y) => ({ y: Math.max(0, Math.min(9, (y ?? -5.95) + 5.95)), low: sstep(Math.max(0, Math.min(1, (u - 0.43) / 0.07))) * (1 - sstep(Math.max(0, Math.min(1, (u - 0.6) / 0.04)))), top: sstep(Math.max(0, Math.min(1, (u - 0.79) / 0.05))) }) };
+  // 평면 카드 (plancard.js): 공간 안을 보는 구간 — 위에서 아래로, 맨 끝이 지금 공간
+  const PLANS = { D: ["라움플란", "사각"], C: ["라움플란", "사각", "원형"] };
+  // 둥지에서 옆문으로 걸어 들어온 뒤 (2026-12-12 사용자: 한번 둘러보고 출발): 서 있는 공간 안을 걸어 거실까지 → 그때 떠나 뒤 창으로 둥지가 멀어짐 → 거실을 돌아보며 물러나 나옴
+  const IN_T = 36, IN_GO = 0.56;                                                  // 전체 초 · 플랫폼이 떠나는 때
+  const IN_CAPS = [[0.02, 0.14, "플랫폼 안", "옆문으로 들어온 안쪽은 침실입니다", "침실"], [0.17, 0.29, "부엌을 지나 거실로", "가운데 코어를 돌아갑니다", "부엌"], [0.34, 0.53, "거실", "한 단 낮은 자리에 둘러앉습니다", "거실"], [0.58, 0.74, "출발합니다", "둥지가 뒤로 멀어집니다", "거실"]];
+  // 구간 안에서 플랫폼이 간 비율: 굽은 길에서는 느려짐 (2026-12-12 — 반지름 20m 굽이를 28m/s 로 돌면 공간이 초당 80도 넘게 돌아 창밖 · 따라가는 카메라가 휙 돌았음)
+  function speedTable(L, T) {
+    const n = Math.max(4, Math.ceil(L.D / 2)), ds = L.D / n, kap = [], d0 = new THREE.Vector3(), d1 = new THREE.Vector3();
+    for (let i = 0; i <= n; i++) { const s = L.from + i * ds; path.dir(Math.max(0, s - 3), d0); path.dir(Math.min(path.L, s + 3), d1); kap.push(Math.abs(Math.atan2(d0.x * d1.z - d0.z * d1.x, d0.x * d1.x + d0.z * d1.z)) / 6); }
+    const run = (V, w, A = 8) => { const v = kap.map((k) => Math.min(V, w / Math.max(k, 1e-4))); v[0] = 0.6; v[n] = L.last ? V : 0.6; for (let i = 1; i <= n; i++) v[i] = Math.min(v[i], Math.sqrt(v[i - 1] ** 2 + 2 * A * ds)); for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] ** 2 + 2 * A * ds)); const t = [0]; for (let i = 1; i <= n; i++) t.push(t[i - 1] + 2 * ds / (v[i] + v[i - 1])); return t; };
+    let w = 0.75; while (run(vmax * 1.25, w)[n] > T && w < 3) w *= 1.08;
+    let a = 1, b = vmax * 1.25; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (run(m, w)[n] > T) a = m; else b = m; }
+    const t = run(b, w), e = t[n]; return { T, n, t: t.map((x) => x / e), w };
+  }
+  const prog = (L, u) => { const ins = L.inside && L.pose, q = ins ? Math.max(0, (u - IN_GO) / (1 - IN_GO)) : u, T = ins ? L.T * (1 - IN_GO) : L.T; if (q <= 0) return 0; if (q >= 1) return 1; if (L.D < 60) return L.last ? (q < 0.4 ? q * q / (0.8 * 0.8) : (q - 0.2) / 0.8) : trap(q);
+    if (!L.tab || Math.abs(L.tab.T - T) > 0.01) L.tab = speedTable(L, T); const t = L.tab.t; let i = 0, j = L.tab.n; while (j - i > 1) { const m = (i + j) >> 1; if (t[m] <= q) i = m; else j = m; } return (i + (q - t[i]) / (t[j] - t[i] || 1)) / L.tab.n; };
+  function destOf(L, i) { const I = dongInfo[stops[i]?.dong]; if (L.dest) return L.dest; if (!I?.center) return (L.dest = [30, -8, 0]); path.at(L.to, _fa); path.dir(L.to, _fd, 14); const y = Math.min(I.ground + 9, I.ground + (I.top - I.ground) * 0.45), x = I.center.x - _fa.x, q = I.center.z - _fa.z; L.destW = new THREE.Vector3(I.center.x, y, I.center.z); return (L.dest = [x * _fd.x + q * _fd.z, y - _fa.y, -x * _fd.z + q * _fd.x]); }
   function flightKeys(L, i, v) {
-    const s = v.side, h = v.up, K = [], { e, z, sd } = houseEnds(); L.planE = e;
-    const k = (u, p, tg, f = 42) => K.push([u, ...p, ...tg, f]);
-    // 구간 대본 (2026-12-09 사용자: 시점 전환이 다 같음 → 구간마다 다르게, 플랫폼을 하나씩 알아가게) — 그 동으로 가는 길마다 하나
-    // 둥지에서 거꾸로 걸어 플랫폼 안으로 들어온 뒤 떠날 때 (2026-12-10 사용자): 안에서 창밖 → 유리 끝으로 나와 그 동의 보기로
-    if (L.inside && L.pose) { const P = L.pose.P, T = L.pose.T; k(0, P, T, L.pose.f || 64); k(0.09, [P[0] * 0.7, P[1], P[2] * 0.6], [P[0] * 0.7 + (T[0] - P[0]), T[1], P[2] * 0.6 + (T[2] - P[2])], 64);   // 둥지에서 옆 문으로 들어온 그 자리에서 이어짐
-      if (e) { k(0.2, [e * 1.6, -6.15, z], [e * 9, -6.25, -10 * sd], 64); k(0.33, [e * 3.2, -6.15, z], [-e * 1.5, -6.1, -40 * sd], 64); k(0.44, [e * 5.2, -6.1, z], [e * 40, -6.0, 8 * sd], 62); k(0.53, [e * 7.2, -6.0, z], [e * 60, -4.5, 0], 58); k(0.62, [e * 19, -4.6, 3 * s], [0, -5.6, 0], 50); }
-      k(0.8, [(e || 1) * 26, 6 + h, 18 * s], [0, -4, 0], 44); k(1, [30, 4 + h, -15 * s], [2, -3, 0], 42); return K; }
-    if (L.inside && e) { k(0, [e * 1.6, -6.15, z], [e * 9, -6.25, -10 * sd], 64); k(0.13, [e * 3.2, -6.15, z], [-e * 1.5, -6.1, -40 * sd], 64); k(0.26, [e * 5.2, -6.1, z], [e * 40, -6.0, 8 * sd], 62); k(0.36, [e * 7.2, -6.0, z], [e * 60, -4.5, 0], 58);
-      k(0.48, [e * 19, -4.6, 3 * s], [0, -5.6, 0], 50); k(0.72, [e * 26, 6 + h, 18 * s], [0, -4, 0], 44); k(1, [30, 4 + h, -15 * s], [2, -3, 0], 42); return K; }
-    const sc = SCRIPT[stops[i]?.dong]; if (sc && L.D >= 60 && sc(k, { s, s2: v.side2, h, e, z, sd, dt: v.dt })) return K;
+    const s = v.side, h = v.up, K = [], { e, z, sd } = houseEnds(), D = destOf(L, i); L.planE = e;
+    const k = (u, p, tg, f = 42, d = 0) => K.push([u, ...p, ...tg, f, d]), arr = (R = 27, up = 13) => { const l = Math.hypot(D[0], D[2]) || 1; k(1, [-D[0] / l * R, up + h * 0.5, -D[2] / l * R], D, 42, 1); };
+    if (L.inside && L.pose) { const P = L.pose.P, T = L.pose.T;
+      k(0, P, T, L.pose.f || 66); k(0.045, [3.5, -5.6, 0.1], [4.4, -6.2, -3.4], 66); k(0.095, [3.05, -5.75, -1.6], [1.9, -6.1, -4.4], 66); k(0.15, [1.9, -5.9, -2.55], [-2, -6.15, -2.6], 66); k(0.21, [0.1, -5.9, -2.4], [-3.6, -6.2, -2.0], 66); k(0.27, [-1.7, -5.9, -2.1], [-5.2, -6.4, -0.6], 66);
+      // 거실에 서서 한 바퀴 (아직 안 떠남) → 뒤 창을 보고 서면 출발 → 둥지가 멀어짐 → 거실을 돌아보며 물러나 나옴
+      k(0.33, [-2.9, -6.0, -1.4], [-7, -6.5, 1.6], 66); k(0.39, [-3.3, -6.1, -0.9], [-4.6, -6.4, 5], 66); k(0.45, [-3.5, -6.1, -0.7], [-1.5, -6.3, 5], 66); k(0.51, [-3.6, -6.1, -0.7], [-9, -6.3, 4], 66); k(0.56, [-3.7, -6.1, -0.6], [-14, -6.1, -0.4], 64);
+      k(0.68, [-4.2, -6.15, -0.2], [-14, -6.0, 1.2], 62); k(0.755, [-4.5, -6.15, 0], [-3.6, -6.2, 7], 64); k(0.82, [-5.2, -6.15, 0], [2, -6.3, 0.2], 64); k(0.885, [-10.5, -5.9, 0.2], [0, -6.1, 0], 54); k(0.945, [-18.5 + v.dt * 120, -5.2, 2.2 * s], [0, -5.8, 0], 50); k(1, [-26, -3 + h * 0.3, 13 * s], D, 44, 1); return K; }
+    const sc = SCRIPT[stops[i]?.dong]; if (sc && L.D >= 60 && sc(k, { s, h, e, z, sd, dt: v.dt, arr, D, w: v.w })) return K;
     K.length = 0;
     if (L.D < 60) { k(0, [-30, 12 + h, 24 * s], [6, -3, 0]); k(1, [-8, 6 + h, 28 * s], [2, -4, 0]); }
     else if (L.D < 220 && (v.deck || !e)) {                                      // 발판에 내려앉아 앞을 보며 감
@@ -221,14 +248,26 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
     }
     return K;
   }
-  function flightAt(K, u, s, out) {
+  // 열쇠 장면 사이: 자리 · 화각 = 매끈한 곡선, 시선 = 멀리 볼 때는 보는 점을, 가까이(공간 안 · 보는 점이 카메라 옆을 지날 때)는 방향각을 이어 돌림
+  //   (2026-12-12: 보는 점만 이으면 그 점이 카메라를 지나가는 순간 0.2초 만에 뒤로 휙 돌았음 — 초당 700 ~ 1,200도)
+  const _kp = new THREE.Vector3(), _kt = new THREE.Vector3(), _da = new THREE.Vector3(), _dq = [0, 0, 0, 0].map(() => ({ y: 0, p: 0, d: 1 })), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  function flightAt(K, u, s, out, dw = null) {
     let i = 0; while (i < K.length - 2 && u > K[i + 1][0]) i++;
-    const a = K[i], b = K[i + 1], z = K[i - 1] || a, c = K[i + 2] || b, w = b[0] - a[0] || 1, q = Math.max(0, Math.min(1, (u - a[0]) / w)), q2 = q * q, q3 = q2 * q;
-    const g = (n) => { const m0 = i ? (b[n] - z[n]) / (b[0] - z[0]) * w : 0, m1 = c !== b ? (c[n] - a[n]) / (c[0] - a[0]) * w : 0; return (2 * q3 - 3 * q2 + 1) * a[n] + (q3 - 2 * q2 + q) * m0 + (3 * q2 - 2 * q3) * b[n] + (q3 - q2) * m1; };
-    const put = (n, V) => { const A = g(n), Y = g(n + 1), Z = g(n + 2), near = (1 - sstep(Math.max(0, Math.min(1, (Math.abs(A) - 7) / 8)))) * (1 - sstep(Math.max(0, Math.min(1, (Math.abs(Z) - 3.4) / 4))));   // 플랫폼 안 · 바로 앞은 몸체에 딱 붙어서
+    const a = K[i], b = K[i + 1], z = K[i - 1] || a, c = K[i + 2] || b, w = b[0] - a[0] || 1, q = Math.max(0, Math.min(1, (u - a[0]) / w)), q2 = q * q, q3 = q2 * q, hm3 = (A, B, m0, m1) => (2 * q3 - 3 * q2 + 1) * A + (q3 - 2 * q2 + q) * m0 + (3 * q2 - 2 * q3) * B + (q3 - q2) * m1;
+    const slope = (A, B, Z, C, m0, m1) => hm3(A, B, i ? m0 ?? (B - Z) / (b[0] - z[0]) * w : 0, c !== b ? m1 ?? (C - A) / (c[0] - a[0]) * w : 0), g = (n) => slope(a[n], b[n], z[n], c[n]);
+    const put = (A, Y, Z, V) => { const near = (1 - sstep(Math.max(0, Math.min(1, (Math.abs(A) - 7) / 8)))) * (1 - sstep(Math.max(0, Math.min(1, (Math.abs(Z) - 3.4) / 4))));   // 플랫폼 안 · 바로 앞은 몸체에 딱 붙어서
       railAt(s + A, V, _fd); V.x += -_fd.z * Z; V.z += _fd.x * Z; V.y += Y;
-      if (near > 0) { path.at(s, _fa); path.dir(s, _fd); _fb.set(_fa.x + _fd.x * A - _fd.z * Z, _fa.y + Y, _fa.z + _fd.z * A + _fd.x * Z); V.lerp(_fb, near); } };
-    put(1, out.P); put(4, out.T); out.f = g(7); out.y = g(2); out.in = Math.abs(g(1)) < 7.5 && Math.abs(g(3)) < 3 && g(2) < -4; out.near = Math.abs(g(1)) < 24 && Math.abs(g(3)) < 7;
+      if (near > 0) { path.at(s, _fa); path.dir(s, _fd); _fb.set(_fa.x + _fd.x * A - _fd.z * Z, _fa.y + Y, _fa.z + _fd.z * A + _fd.x * Z); V.lerp(_fb, near); } return V; };
+    const tgt = (k, V) => (k[8] && dw ? V.copy(dw) : put(k[4], k[5], k[6], V));
+    put(g(1), g(2), g(3), out.P);
+    // 방향각 (네 열쇠 장면을 지금 자리의 세계 좌표로) — 가까운 쪽으로 돌고, 지나치지 않게 기울기를 묶음
+    const ks = [z, a, b, c]; for (let n = 0; n < 4; n++) { put(ks[n][1], ks[n][2], ks[n][3], _kp); tgt(ks[n], _kt).sub(_kp); const o = _dq[n]; o.d = Math.max(0.5, _kt.length()); o.y = Math.atan2(_kt.x, _kt.z); o.p = Math.asin(_kt.y / o.d); }
+    _dq[1].y = _dq[2].y - wrapA(_dq[2].y - _dq[1].y); _dq[0].y = _dq[1].y - wrapA(_dq[1].y - _dq[0].y); _dq[3].y = _dq[2].y + wrapA(_dq[3].y - _dq[2].y);
+    const mono = (A, B, Z, C) => { const d = B - A, f = (m, o) => (m * d <= 0 || o * d <= 0 ? 0 : Math.sign(d) * Math.min(Math.abs(m), 2.2 * Math.abs(d))); return slope(A, B, Z, C, f((B - Z) / ((b[0] - z[0]) || 1) * w, A - Z), f((C - A) / ((c[0] - a[0]) || 1) * w, C - B)); };
+    const yw = mono(_dq[1].y, _dq[2].y, _dq[0].y, _dq[3].y), pt = mono(_dq[1].p, _dq[2].p, _dq[0].p, _dq[3].p), ds = lerp(_dq[1].d, _dq[2].d, q);
+    _da.set(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt));
+    if (a[8] === b[8]) { if (a[8] && dw) _kt.copy(dw); else put(g(4), g(5), g(6), _kt); _kt.sub(out.P); const d = _kt.length(), far = sstep(Math.max(0, Math.min(1, (d - 7) / 7))); if (far > 0) { _kt.divideScalar(d || 1); if (_kt.dot(_da) > 0.5) _da.lerp(_kt, far).normalize(); } }
+    out.T.copy(out.P).addScaledVector(_da, ds); out.f = g(7); out.y = g(2); out.in = Math.abs(g(1)) < 7.5 && Math.abs(g(3)) < 3 && g(2) < -4; out.near = Math.abs(g(1)) < 24 && Math.abs(g(3)) < 7;
     return out;
   }
   // 다음 이동 길 고르기 = 한 번에 하면 0.3초 멈칫 → 조금씩 (ms 안에서만 돌고 다음 장에 이어서, ms 가 없으면 끝까지)
@@ -240,16 +279,18 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
   function* planJob(L, i) {
     const N = Math.round(L.T * 12), q0 = new THREE.Vector3(), e = new THREE.Vector3(), o = { P: new THREE.Vector3(), T: new THREE.Vector3() }; let best = null;
     const sc0 = !!SCRIPT[stops[i]?.dong] && L.D >= 60, long = !sc0 && L.D >= 220, pref = i % 2 ? 1 : -1;
-    for (const deck of long || sc0 ? [0] : [i % 2, 1 - i % 2]) for (const side of [pref, -pref]) for (const side2 of long || sc0 ? [pref, -pref] : [pref]) for (const dt of [0, 0.015, -0.015, 0.03, -0.03]) for (const up of [0, 6]) for (const dt2 of long ? [0, 0.02, -0.02, 0.035] : [0]) {
-      const K = flightKeys(L, i, { side, side2, dt, dt2, up, deck }); let sc = dt2 * dt2 * 100 + (side !== pref ? 0.4 : 0) + (side2 !== pref ? 0.4 : 0) + Math.abs(dt) * 8 + up * 0.12 + (long || sc0 || deck === i % 2 ? 0 : 1.5);
+    for (const deck of long || sc0 ? [0] : [i % 2, 1 - i % 2]) for (const side of sc0 && ARR.has(stops[i].dong) ? [destOf(L, i)[2] > 0 ? -1 : 1] : [pref, -pref]) for (const side2 of long ? [pref, -pref] : [pref]) for (const dt of [0, 0.015, -0.015, 0.03, -0.03]) for (const up of sc0 ? [0, 4, 8] : [0, 6]) for (const dt2 of long ? [0, 0.02, -0.02, 0.035] : [0]) for (const w of sc0 && stops[i].dong === "H" ? [1, 0.8, 0.9, 1.2, 1.4] : [1]) {
+      const K = flightKeys(L, i, { side, side2, dt, dt2, up, deck, w }); let sc = dt2 * dt2 * 100 + (side !== pref ? 0.4 : 0) + (side2 !== pref ? 0.4 : 0) + Math.abs(dt) * 8 + up * 0.12 + (long || sc0 || deck === i % 2 ? 0 : 1.5);
+      // 지금 보고 있는 쪽에서 덜 도는 쪽으로 (2026-12-12: I → H 로 떠날 때 3초에 216도를 돌았음)
+      if (sc0 && st.phase === "hold" && !(L.inside && L.pose)) { const u = Math.min(0.3, 3 / L.T); flightAt(K, u, lerp(L.from, L.to, prog(L, u)), o, L.destW); const y0 = Math.atan2(st.cam.tgt.x - st.cam.pos.x, st.cam.tgt.z - st.cam.pos.z), y1 = Math.atan2(o.T.x - o.P.x, o.T.z - o.P.z); sc += Math.max(0, Math.abs(wrapA(y1 - y0)) - 1.2) * 1.2; }
       for (let n = 0; n <= N && (!best || sc < best.sc); n++) {
-        const u = n / N, s = lerp(L.from, L.to, trap(u)); flightAt(K, u, s, o);
+        const u = n / N, s = lerp(L.from, L.to, prog(L, u)); flightAt(K, u, s, o, L.destW);
         if (n && u * L.T > 2.0) { e.copy(o.P).sub(q0); const d = e.length(); if (d > 0.01 && rayHit(q0.x, q0.y, q0.z, e.x / d, e.y / d, e.z / d, d + 0.4) != null) sc += 3; }
         if (u * L.T > 1.5 && soft(o.P)) sc += 2;
         q0.copy(o.P); if (n % 8 === 7) yield;
-        if (n % 3 === 0 && u * L.T > 2.4 && !o.near) { path.at(s, e); e.y -= 4; e.sub(o.P); const d = e.length() || 1; if (rayHit(o.P.x, o.P.y, o.P.z, e.x / d, e.y / d, e.z / d, Math.max(0.1, d - 8)) != null) sc += 0.7; }
+        if (n % 3 === 0 && u * L.T > 2.4 && (!o.near || stops[i].dong === "H")) { path.at(s, e); e.y -= 4; e.sub(o.P); const d = e.length() || 1; if (rayHit(o.P.x, o.P.y, o.P.z, e.x / d, e.y / d, e.z / d, Math.max(0.1, d - 8)) != null) sc += stops[i].dong === "H" ? 2.5 : 0.7; }
       }
-      if (!best || sc < best.sc) best = { sc, K, v: { side, side2, dt, dt2, up, deck } };
+      if (!best || sc < best.sc) best = { sc, K, v: { side, side2, dt, dt2, up, deck, w } };
     }
     L.keys = best.K; L.plan = { score: +best.sc.toFixed(1), ...best.v };
   }
@@ -305,12 +346,16 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
     return best;
   }
   function stopRig(out, sp, dt) {
-    const v = viewOf(sp);
+    const v = viewOf(sp), fr = sp.camera?.front && sp.photo?.eye ? sp.photo : null;
     const yaw = THREE.MathUtils.degToRad(v.yaw + st.orbit), pitch = THREE.MathUtils.degToRad(v.pitch);
     const d = v.dist * (st.photoOut ? 1.28 : 1) * (1 - 0.06 * Math.min(1, st.t / 12));            // 아주 천천히 다가감
     out.pos.set(v.T.x + Math.sin(yaw) * Math.cos(pitch) * d, v.T.y + Math.sin(pitch) * d, v.T.z - Math.cos(yaw) * Math.cos(pitch) * d);
     out.tgt.copy(v.T); if (st.photoOut) out.tgt.y -= d * 0.07 * Math.min(1, Math.max(0, (st.t - PHOTO_T) / 3));            // 아래 설명 글에 안 가리게 동을 조금 위로
-    const o = st.openView; if (o && o.k > 0) {                              // 하늘로 떠올라 층층이 열린 동 (dongopen.js) — 같은 쪽에서 낮은 각도로 가까이
+    const o = st.openView;
+    if (fr) {                                                  // A · B: 사진이 걷힌 뒤에는 다른 동처럼 오버뷰 (2026-12-13 사용자), 층이 열리는 자리로는 앞 화면을 겹쳐 넘김 (사이에 브릿지 · 나선 계단 · 다른 동이 있어 지나가지 않음 — main.js 가 cutReq 를 보고 찍음)
+      if (o && o.k > 0) { const a = THREE.MathUtils.degToRad(3.2) * Math.sin(st.orbit * 0.14), p2 = THREE.MathUtils.degToRad(o.pitch), y2 = THREE.MathUtils.degToRad(v.ph ?? v.yaw) + a; tmp.set(o.c.x + Math.sin(y2) * Math.cos(p2) * o.d, o.c.y + Math.sin(p2) * o.d, o.c.z - Math.cos(y2) * Math.cos(p2) * o.d); const up = o.k > 0.16; if (up !== !!st.cutNow) st.cutReq = up ? 1 : -1; if (st.cutNow) { const e = sstep(Math.min(1, Math.max(0, (o.k - 0.16) / 0.84))), f = 1 + 0.35 * (1 - e); out.pos.set(o.c.x + (tmp.x - o.c.x) * f, o.c.y + (tmp.y - o.c.y) * f, o.c.z + (tmp.z - o.c.z) * f); out.tgt.copy(o.c); out.tgt.y -= o.d * 0.075; return out; } } else st.cutNow = false;
+      lift(out.pos, 8); return out; }
+    if (o && o.k > 0) {                              // 하늘로 떠올라 층층이 열린 동 (dongopen.js) — 같은 쪽에서 낮은 각도로 가까이
       const p2 = THREE.MathUtils.degToRad(o.pitch), y2 = yaw + o.yaw * o.k, q = tmp.set(o.c.x + Math.sin(y2) * Math.cos(p2) * o.d, o.c.y + Math.sin(p2) * o.d, o.c.z - Math.cos(y2) * Math.cos(p2) * o.d); out.pos.lerp(q, o.k); out.tgt.lerp(o.c, o.k); out.tgt.y -= o.d * 0.075 * o.k; }
     lift(out.pos, 8);
     return out;
@@ -323,15 +368,16 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
   }
   // 차고지로 들어가는 길 (man.depot_in — depot_route.json 회수 길): 레일 선 · 입구 · 입구를 보는 자리
   const depotIn = depotLine?.length > 8 ? (() => { const p = makePath(depotLine, 0), D = p.L, sm = depotMouth ? p.nearest(depotMouth[0], -depotMouth[1]).s : Math.min(54, D * 0.62), m = p.at(sm), w = p.at(sm - 14), f = p.dir(sm - 14), r = new THREE.Vector3(-f.z, 0, f.x);
-    let best = null; for (const sd of [1, -1]) for (const bk of [-6, 8, 20]) for (const out of [16, 24, 34]) for (const up of [6, 11, 18]) { const pos = w.clone().addScaledVector(f, -bk).addScaledVector(r, sd * out); pos.y += up; const g = hm ? hm.max(pos.x, pos.z, 4) : -1000; let sc = (g > pos.y - 3 ? 12 : 0) + Math.abs(up - 11) * 0.12 + Math.abs(out - 24) * 0.1; for (const k of [-24, -14, -6, 0]) { const q = p.at(sm + k); q.y -= 3; for (let i = 1; i < 18; i++) { const z = pos.clone().lerp(q, i / 20); if (hm && hm.at(z.x, z.z) > z.y) { sc += 3; break; } } } if (!best || sc < best.sc) best = { sc, pos }; } return { ...p, L: D, sm, mouth: m, back: best }; })() : null;
+    const pick = () => { let best = null; for (const sd of [1, -1]) for (const bk of [-6, 8, 20]) for (const out of [16, 24, 34]) for (const up of [6, 11, 18, 27]) { const pos = w.clone().addScaledVector(f, -bk).addScaledVector(r, sd * out); pos.y += up; const g = hm ? hm.max(pos.x, pos.z, 4) : -1000; let sc = (g > pos.y - 3 ? 12 : 0) + Math.abs(up - 11) * 0.12 + Math.abs(out - 24) * 0.1; for (const k of [-24, -14, -6, 0]) { const q = p.at(sm + k); q.y -= 3; for (let i = 1; i < 18; i++) { const z = pos.clone().lerp(q, i / 20); if ((hm && hm.at(z.x, z.z) > z.y) || soft(z)) { sc += 3; break; } } } if (!best || sc < best.sc) best = { sc, pos }; } return best; }; let bk = null; return { ...p, L: D, sm, mouth: m, get back() { return (bk ||= pick()); } }; })() : null;
   // 브릿지 전체가 들어오는 먼 자리 (바다 쪽에서 · 긴 축이 화면 가로로)
   const _w = { pos: new THREE.Vector3(), tgt: new THREE.Vector3() };
   function wideRig(out, tm) {
-    const tn = Math.tan(THREE.MathUtils.degToRad(21)), asp = camera.aspect || 1.78, sz = box.getSize(new THREE.Vector3()), alongZ = sz.z > sz.x, half = Math.max(sz.x, sz.z) / 2, wd = Math.min(sz.x, sz.z), a = (wideSide > 0 ? 1 : -1) * (Math.PI / 2) + 0.2 * Math.sin(tm * 0.1) + 0.1, el = 0.46, d = Math.max(half / (tn * asp) * 0.98 + wd * 0.35, wd * 0.6 / tn);
+    const tn = Math.tan(THREE.MathUtils.degToRad(21)), asp = camera.aspect || 1.78, sz = box.getSize(new THREE.Vector3()), alongZ = sz.z > sz.x, half = Math.max(sz.x, sz.z) / 2, wd = Math.min(sz.x, sz.z), a = (wideSide > 0 ? 1 : -1) * (Math.PI / 2) + 0.34 * Math.sin(tm * 0.16) + 0.1, el = 0.46, d = Math.max(half / (tn * asp) * 0.98 + wd * 0.35, wd * 0.6 / tn);
     const ax = alongZ ? Math.sin(a) : Math.cos(a), az = alongZ ? Math.cos(a) : Math.sin(a); out.tgt.set(mid.x, sea + 6, mid.z); out.pos.set(mid.x + ax * Math.cos(el) * d, sea + 6 + Math.sin(el) * d, mid.z + az * Math.cos(el) * d); return out;
   }
   const wideSide = (() => { let n = 0; for (const s of [1, -1]) for (let r = 150; r < 600; r += 50) { const alongZ = box.max.z - box.min.z > box.max.x - box.min.x, h = hm ? hm.at(mid.x + (alongZ ? s * r : 0), mid.z + (alongZ ? 0 : s * r)) : 0; n += s * (h < sea + 1 ? 1 : 0); } return n >= 0 ? 1 : -1; })();
   const rig = { pos: new THREE.Vector3(), tgt: new THREE.Vector3() };
+  const _ar = {}, aimOf = (P, T, o) => { const x = T.x - P.x, y = T.y - P.y, z = T.z - P.z; o.d = Math.max(0.5, Math.hypot(x, y, z)); o.y = Math.atan2(x, z); o.p = Math.asin(y / o.d); return o; };
   function startBlend(T = 2.6) { st.blend = { from: { pos: st.cam.pos.clone(), tgt: st.cam.tgt.clone() }, t: 0, T }; }
 
   // ── 원래 장소 사진 겹쳐 보기 (2026-11-26 사용자: 동을 설명할 때 중간마감 PDF 의 실사 사진을 겹쳐 보여 주고 같은 각도로 동을 보여 줌) ──
@@ -389,14 +435,14 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
       st.photoOn = usePhoto(sp); st.photoPin = false; st.photoOut = false;
       if (st.photoOn) { setFov(sp.photo.fov, 3.0); PH.load(sp.photo, sp.title); PH.set(0, 0); } else { PH.hide(); if (photoOK && !silent && Math.abs(camera.fov - FOV_TOUR) > 0.1) setFov(FOV_TOUR, 2.0); } }
     if (phase === "intro") { hud.title(text.intro || { title: text.title, subtitle: text.subtitle }); }
-    if (phase === "outro") { hud.card(null); startBlend(depotIn ? 2.6 : 5); if (!depotIn) hud.title(text.outro || { title: text.title, subtitle: "" }); }
+    if (phase === "outro") { hud.card(null); st.out = null; if (!depotIn) startBlend(5); if (!depotIn) hud.title(text.outro || { title: text.title, subtitle: "" }); }
   }
   function next() {
     if (st.phase === "hold" && depotIn && st.stop === stops.length - 1) { go("outro"); return; }
     if (st.phase === "intro") { hud.title(null); st.leg = 0; st.stop = -1; beginLeg(); return; }
     if (st.phase === "travel") { st.t = legs[st.leg].T; return; }      // 바로 도착
     if (st.phase === "hold") { if (st.stop + 1 < stops.length) { st.leg = st.stop + 1; beginLeg(); } else go("outro"); return; }
-    if (st.phase === "outro") { hud.title(null); jump(0); }
+    if (st.phase === "outro") return;                                  // 마지막 화면 그대로 (무심코 누른 Space 로 처음으로 돌아가지 않게 — 1 ~ 9 · ← 로 이동)
   }
   function beginLeg() {
     const L = legs[st.leg];
@@ -420,9 +466,9 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
       if (!st.manual && st.t > hold) next();
     } else if (st.phase === "travel") {
       const L = legs[st.leg], u = Math.min(1, st.t / L.T);
-      st.s = lerp(L.from, L.to, trap(u));
+      st.s = lerp(L.from, L.to, prog(L, u));
       if (L.keys && L.planE === 0 && st.t < 0.25 && houseEnds().e) { L.keys = null; L.job = null; }   // (유리 끝을 모를 때 미리 짠 길이면 떠나는 순간 다시 — 플랫폼 안 대본이 빠지던 것)
-      placeHouse(st.s); planFlight(L, st.leg); flightAt(L.keys, u, st.s, FL); rig.pos.copy(FL.P); rig.tgt.copy(FL.T); st.view = FL.in ? 2 : "c"; st.fly = FL; { const d = stops[st.leg]?.dong; L.caps ??= L.D >= 60 ? CAPS[d] || [] : []; L.lift = L.scripted !== false && LIFT[d] && houseEnds().e < 0 ? (q) => LIFT[d](q, FL.y) : null; onFly?.(st.leg, u, L); }
+      placeHouse(st.s); planFlight(L, st.leg); flightAt(L.keys, u, st.s, FL, L.destW); rig.pos.copy(FL.P); rig.tgt.copy(FL.T); st.view = FL.in ? 2 : "c"; st.fly = FL; { const d = stops[st.leg]?.dong; L.caps ??= L.D >= 60 ? CAPS[d] || [] : []; L.plans = L.inside && L.pose ? ["라움플란"] : L.D >= 60 ? PLANS[d] : null; onFly?.(st.leg, u, L); }
       if (u >= 1 && L.inside) { L.inside = false; L.pose = null; if (L.T0) L.T = L.T0; L.keys = null; L.job = null; L.caps = undefined; }   // (한 번만 — 다음 투어는 원래 대본)
       if (u >= 1) { st.stop = st.leg; go(depotIn && st.stop === stops.length - 1 ? "outro" : "hold"); }
     } else if (st.phase === "hold") {
@@ -441,25 +487,36 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
           if (st.photoPin) PH.set(0.55, 1);
           else PH.set(sm(2.2, 3.0), sm(3.2, 3.8) * (1 - sm(5.4, 6.1)), sm(4.1, 6.1), sm(2.2, 6.1));
         }
-      } else { st.orbit += dt * 1.1 * (sp.orbit || 1) * Math.min(1, (st.photoOut ? st.t - PHOTO_T : st.t) / 3); stopRig(rig, sp, dt); }
+      } else { const op = st.openView?.k || 0; st.orbit += dt * lerp(1.1 * (sp.orbit || 1), sp.open_spin || 1.1 * (sp.orbit || 1), op) * Math.min(1, (st.photoOut ? st.t - PHOTO_T : st.t) / 3); stopRig(rig, sp, dt); }
       if (st.t > 3.5 && st.stop + 1 < legs.length) planFlight(legs[st.stop + 1], st.stop + 1, 2);      // 다음 이동 길을 미리 골라 둠 (떠날 때 멈칫하지 않게)
       const hold = (sp.hold ?? 10) + (usePhoto(sp) ? 6 : 0);
       if (!st.manual && st.t > hold) next();
     } else if (st.phase === "outro") {
 if (!depotIn) { placeHouse(st.s); st.introYaw += dt * 0.04; aerialRig(rig); }
-      else {                                                      // (2026-12-09 사용자: 마지막에 차고지에 닿으면 바로 들어가고 감사합니다 — 더 멀리서 전체 브릿지가 보이게)
-        const TE = 9, D = Math.min(depotIn.L, depotIn.sm + 12), q = Math.min(1, st.t / TE), d = D * sstep(q) * 0.5 + D * q * 0.5; depotIn.at(d, H); depotIn.dir(d, F); house.position.copy(H); house.rotation.set(0, Math.atan2(-F.z, F.x), 0); house.visible = q < 1;
-        const k = sstep(Math.min(1, Math.max(0, (st.t - TE + 0.6) / 7)));
-        rig.pos.copy(depotIn.back.pos); rig.tgt.copy(H); rig.tgt.y -= 3; wideRig(_w, Math.max(0, st.t - TE)); rig.pos.lerp(_w.pos, k); rig.tgt.lerp(_w.tgt, k); if (k > 0) { st.blend = null; if (k < 1) rig.pos.y += Math.sin(k * Math.PI) * 120; }
-        if (st.t > 12.5 && !st.thanks) { st.thanks = true; hud.title(text.outro || { title: text.title, subtitle: "" }); }
-        if (k > 0) { st.cam.pos.copy(rig.pos); st.cam.tgt.copy(rig.tgt); }
+      else {                                                      // 차고지: 플랫폼이 도착한 속도 그대로 입구로 들어가고, 카메라는 끊기지 않는 한 번의 움직임으로 입구를 거쳐 브릿지 전체가 보이는 자리로 (2026-12-13 사용자: 도착 → 들어감 사이 텀 없이 감사합니다까지)
+        const O = st.out ||= (() => { const L = legs[legs.length - 1], v1 = L?.D > 0 && L.T > 0 ? Math.max(4, Math.min(30, L.D < 60 ? L.D / (L.T * 0.8) : L.tab ? L.D / L.tab.n / ((L.tab.t[L.tab.n] - L.tab.t[L.tab.n - 1]) * L.T) : L.D / L.T)) : 8, D = Math.min(depotIn.L, depotIn.sm + 12), TE = Math.max(2.4, Math.min(4.2, D / v1)), acc = 2 * (D - v1 * TE) / (TE * TE);
+          const p0 = st.cam.pos.clone(), g0 = st.cam.tgt.clone(), cv = st.camV ? st.camV.clone() : new THREE.Vector3(), p1 = depotIn.back.pos.clone(); wideRig(_w, 0); const p2 = _w.pos.clone(), g2 = _w.tgt.clone(); wideRig(_w, 0.5); const v2 = _w.pos.clone().sub(p2).multiplyScalar(2);
+          const TA = TE + 0.4, TB = 4.8;
+          return { v1, D, TE, acc, p0, g0, cv: cv.clampLength(0, 30).multiplyScalar(1 / 0.65), p2, g2, v2, TA, TB }; })();
+        const herm = (a, va, b, vb, T, u, out) => { const u2 = u * u, u3 = u2 * u, h0 = 2 * u3 - 3 * u2 + 1, h1 = u3 - 2 * u2 + u, h2 = -2 * u3 + 3 * u2, h3 = u3 - u2; return out.set(a.x * h0 + va.x * T * h1 + b.x * h2 + vb.x * T * h3, a.y * h0 + va.y * T * h1 + b.y * h2 + vb.y * T * h3, a.z * h0 + va.z * T * h1 + b.z * h2 + vb.z * T * h3); };
+        const t = st.t, te = Math.min(t, O.TE), d = Math.min(O.D, O.v1 * te + 0.5 * O.acc * te * te); depotIn.at(d, H); depotIn.dir(d, F); house.position.copy(H); house.rotation.set(0, Math.atan2(-F.z, F.x), 0); house.visible = t < O.TE;
+        if (t < O.TA + O.TB) { const T = O.TA + O.TB, u = t / T; herm(O.p0, O.cv, O.p2, O.v2, T, sstep(u) * 0.35 + u * 0.65, rig.pos);   /* 한 번의 곡선 — 처음 속도 = 이동 끝의 카메라 속도, 끝 = 브릿지 전체 */
+          const k = sstep(Math.min(1, t / 1.4)); rig.tgt.copy(O.g0).lerp(tmp.copy(t < O.TE ? H : depotIn.mouth).setY((t < O.TE ? H.y : depotIn.mouth.y) - 2), k); if (t >= O.TE) { const u2 = sstep(Math.min(1, (t - O.TE) / (T - O.TE) * 1.1)); rig.tgt.lerp(O.g2, u2); } }
+        else { wideRig(_w, t - O.TA - O.TB); rig.pos.copy(_w.pos); rig.tgt.copy(_w.tgt); }
+        if (t > O.TA + O.TB * 0.5 && !st.thanks) { st.thanks = true; hud.title(text.outro || { title: text.title, subtitle: "" }); }
+        st.blend = null; st.cam.pos.copy(rig.pos); st.cam.tgt.copy(rig.tgt);
       }
     }
     // 섞기 + 부드럽게 따라가기 (프레임 수와 무관한 지수 감쇠)
     let tp = rig.pos, tt = rig.tgt;
     if (st.blend) {
-      st.blend.t += dt; const k = sstep(Math.min(1, st.blend.t / st.blend.T));
-      tp = tmp.copy(st.blend.from.pos).lerp(rig.pos, k).clone(); tt = st.blend.from.tgt.clone().lerp(rig.tgt, k); if (st.phase === "hold" || st.phase === "travel") tp.y += Math.sin(Math.PI * k) * Math.min(st.blend.arc ? 30 : 16, st.blend.from.pos.distanceTo(rig.pos) * (st.blend.arc || 0.13));
+      const B = st.blend; aimOf(rig.pos, rig.tgt, _ar);
+      if (!B.a) { B.a = aimOf(B.from.pos, B.from.tgt, {}); B.dy = wrapA(_ar.y - B.a.y); if (!(st.phase === "hold" && usePhoto(stops[st.stop]))) { let dy = Math.abs(B.dy), mx = 4.6;
+          if (st.phase === "travel" && legs[st.leg]?.keys) { const L = legs[st.leg], u = Math.min(0.3, 4.5 / L.T), o = { P: new THREE.Vector3(), T: new THREE.Vector3() }; flightAt(L.keys, u, lerp(L.from, L.to, prog(L, u)), o, L.destW); const y1 = Math.atan2(o.T.x - o.P.x, o.T.z - o.P.z); dy = Math.abs(B.dy + wrapA(y1 - _ar.y)); mx = 5.6; }   // 섞는 동안 길 자체도 도는 몫까지
+          B.T = Math.max(B.T, Math.min(mx, dy * 57.3 / 40)); } }   // 많이 돌수록 천천히 (사진 겹침은 시간이 정해져 있어 그대로)
+      B.dy += wrapA(_ar.y - B.a.y - B.dy); B.t += dt; const k = sstep(Math.min(1, B.t / B.T));
+      tp = tmp.copy(st.blend.from.pos).lerp(rig.pos, k).clone(); if (st.phase === "hold" || st.phase === "travel") tp.y += Math.sin(Math.PI * k) * Math.min(st.blend.arc ? 30 : 16, st.blend.from.pos.distanceTo(rig.pos) * (st.blend.arc || 0.13));
+      { const y = B.a.y + B.dy * k, p = lerp(B.a.p, _ar.p, k); tt = new THREE.Vector3(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)).multiplyScalar(lerp(B.a.d, _ar.d, k)).add(tp); }   // 시선 = 방향각으로 이음 (보는 점을 이으면 카메라 옆을 지날 때 휙 돌았음 — 2026-12-12)
       if (k >= 1) st.blend = null;
       st.cam.pos.copy(tp); st.cam.tgt.copy(tt);
     } else if (st.phase === "travel") { st.cam.pos.copy(tp); st.cam.tgt.copy(tt);            // (이미 매끈한 길이라 늦게 따라가지 않음 — 창 안에서 흔들리지 않게)
@@ -467,9 +524,10 @@ if (!depotIn) { placeHouse(st.s); st.introYaw += dt * 0.04; aerialRig(rig); }
       const a = 1 - Math.exp(-dt * (st.phase === "travel" ? 2.2 : 3.0)), b = 1 - Math.exp(-dt * 4.0);
       st.cam.pos.lerp(tp, a); st.cam.tgt.lerp(tt, b);
     }
-    if (!(st.phase === "hold" && usePhoto(stops[st.stop])) && st.phase !== "travel") lift(st.cam.pos, 4);      // (사진 카메라는 길 위 눈높이 그대로)
+    if (!(st.phase === "hold" && (usePhoto(stops[st.stop]) || stops[st.stop].camera?.front)) && st.phase !== "travel" && !(st.phase === "outro" && depotIn)) lift(st.cam.pos, 4);      // (사진 카메라는 길 위 눈높이 그대로)
     if (st.phase === "travel" && photoOK && !silent && st.fly) { const k = st.blend ? sstep(Math.min(1, st.blend.t / st.blend.T)) : 1; st.fov0 ??= camera.fov; fovT = 1; camera.fov = lerp(st.fov0, st.fly.f, k); camera.updateProjectionMatrix(); } else st.fov0 = null;
     if (fovT < 1 && photoOK && !silent) { fovT = Math.min(1, fovT + dt / (st.fovDur || 2.6)); camera.fov = lerp(fovFrom, fovTo, sstep(fovT)); camera.updateProjectionMatrix(); }
+    if (dt > 1e-4 && st._pp) (st.camV ||= new THREE.Vector3()).copy(st.cam.pos).sub(st._pp).divideScalar(dt); (st._pp ||= new THREE.Vector3()).copy(st.cam.pos);   // 카메라 속도 (차고지 마지막 움직임이 이어받음)
     camera.position.copy(st.cam.pos); camera.lookAt(st.cam.tgt);
     hud.progress(st.s / path.L, stops, path.L, st.phase === "hold" ? st.stop : -1, st.phase === "travel" ? st.leg : -1);
   }
@@ -477,7 +535,7 @@ if (!depotIn) { placeHouse(st.s); st.introYaw += dt * 0.04; aerialRig(rig); }
     placeHouse(st.s); aerialRig(rig); st.cam.pos.copy(rig.pos); st.cam.tgt.copy(rig.tgt);
     if (i != null) jump(i); else go("intro");
   }
-  return { departInside(pose) { const L = legs[st.stop + 1]; if (!L) { st.paused = false; return; } L.T0 ??= L.T; L.inside = true; L.pose = pose || null; if (pose) L.T = Math.max(L.T, 20); L.keys = null; L.job = null; L.caps = [[0.03, 0.34, "플랫폼 안에서", "브릿지를 따라 다음 Station 으로"]]; st.paused = false; next(); st.blend = null; }, setSilent(v) {   /* 안에서 바로 (예전 보기에서 섞어 오지 않게) */ silent = v; if (v) { H0.card(null); H0.title(null); } }, update, next, prev: prevStop, jump, start, state: st, legs, viewOf, houseEnds, resetEnds(name) { ends = ENDS[name] || null; for (const l of legs) if (l !== legs[st.leg] || st.phase !== "travel") { l.keys = null; l.job = null; } }, planFlight, stopNow: () => stops[st.stop], resetView: (sp) => views.delete(sp), toggleManual() { st.manual = !st.manual; return st.manual; }, togglePause() { st.paused = !st.paused; return st.paused; },
+  return { departInside(pose) { const L = legs[st.stop + 1]; if (!L) { st.paused = false; return; } L.T0 ??= L.T; L.inside = true; L.pose = pose || null; if (pose) L.T = IN_T; L.keys = null; L.job = null; L.caps = pose ? IN_CAPS : undefined; st.paused = false; next(); st.blend = null; }, setSilent(v) {   /* 안에서 바로 (예전 보기에서 섞어 오지 않게) */ silent = v; if (v) { H0.card(null); H0.title(null); } }, update, next, prev: prevStop, jump, start, state: st, legs, viewOf, houseEnds, resetEnds(name) { ends = ENDS[name] || null; for (const l of legs) if (l !== legs[st.leg] || st.phase !== "travel") { l.keys = null; l.job = null; } }, planFlight, stopNow: () => stops[st.stop], resetView: (sp) => views.delete(sp), toggleManual() { st.manual = !st.manual; return st.manual; }, togglePause() { st.paused = !st.paused; return st.paused; },
     togglePhoto() { const sp = stops[st.stop]; if (st.phase !== "hold" || !usePhoto(sp)) return null; if (!st.photoOn) { st.photoOn = true; PH.load(sp.photo, sp.title); } st.photoPin = !st.photoPin; if (st.photoPin && st.photoOut) { st.photoOut = false; setFov(sp.photo.fov, 1.6); startBlend(1.6); } if (!st.photoPin && st.t > PHOTO_T) PH.set(0, 0, "now"); return st.photoPin; },
     hidePhoto() { PH.hide(); st.photoOn = false; st.photoPin = false; },
     // 투어(그 동 설명)일 때만 켬 — main.js setMode

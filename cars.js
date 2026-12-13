@@ -259,7 +259,12 @@ export function createCars({ group, roads, field, ground, occupied, railNear, R,
       if (j >= 4 && j <= q._n - 5) q._branch.push({ j, q: r, dir: e ? -1 : 1, s: e ? r._L : 0 });      // q 를 지나다 r 로 꺾어 들어갈 수 있는 갈림길
     }
   }
-  const edgeEnds = []; for (const r of drv) for (const e of [0, 1]) if (r._edge[e] && !r._end[e].length) edgeEnds.push({ r, e });
+  // 막다른 길 끝에서 제자리로 돌아 나오거나, 117° 넘게 꺾어 되돌아가는 차가 이상하게 보임 (2026-12-12 사용자) → 되돌아 꺾는 갈림은 빼고,
+  //   막다른 끝에서는 길가에 대듯 멈춰 섰다가 카메라가 안 볼 때 다른 길에서 다시 출발 (아래 rehome)
+  const Ea = { x: 0, z: 0, hx: 1, hz: 0 }, Eb = { x: 0, z: 0, hx: 1, hz: 0 };
+  const okTurn = (r, s, d, q, sq, dq) => { lanePose(r, clamp(s - d * 3, 0, r._L), d, Ea); lanePose(q, clamp(sq, 2, q._L - 2), dq, Eb); return Ea.hx * Eb.hx + Ea.hz * Eb.hz > -0.45; };
+  const edge0 = new Set(); for (const r of drv) for (const e of [0, 1]) { if (r._edge[e] && !r._end[e].length) edge0.add(r._ci * 2 + e); r._end[e] = r._end[e].filter((o) => okTurn(r, e ? r._L : 0, e ? 1 : -1, o.q, o.j * 4 + o.dir * 11, o.dir)); }
+  const edgeEnds = []; for (const r of drv) for (const e of [0, 1]) if (edge0.has(r._ci * 2 + e)) edgeEnds.push({ r, e });
 
   // ── 길가에 댄 차: 전봇대 맞은편 길가(늘어나는 s 의 왼쪽)에 반쯤 걸쳐 — 그쪽 차로의 차와 같은 방향(−s)을 봄 ──
   const parked = [];
@@ -370,9 +375,16 @@ export function createCars({ group, roads, field, ground, occupied, railNear, R,
     if (opts.length) { const o = nextOf(c), sT = clamp(o.j * 4 + o.dir * 11, 2, o.q._L - 2);
       lanePose(c.road, c.s, c.dir, A); lanePose(o.q, sT, o.dir, Bp); if (pathBusy(c, false)) { c.hold = true; return; }
       c.hold = false; c.pick = null; startMan(c, o.q, sT, o.dir); return; }
-    if (c.road._edge[e] && edgeEnds.length > 1) { c.leaving = true; return; }                   // 사이트 밖으로 이어지는 길: 그대로 나감
-    lanePose(c.road, c.s, c.dir, A); lanePose(c.road, c.s - c.dir * 2, -c.dir, Bp); if (pathBusy(c, true)) { c.hold = true; return; }   // 막다른 길: 돌려 나옴
-    c.hold = false; startMan(c, c.road, c.s - c.dir * 2, -c.dir, true);
+    if (edge0.has(c.road._ci * 2 + e) && edgeEnds.length > 1) { c.leaving = true; return; }                   // 사이트 밖으로 이어지는 길: 그대로 나감
+    c.done = (c.done || 0) + 0.001; c.hold = true;                                              // 막다른 길: 멈춰 섬 (돌지 않음)
+  }
+  // 막다른 끝에 선 차 · 오래 막힌 차를 안 보이는 곳에서 다른 길로: 지금 자리도 새 자리도 카메라에 안 보일 때만
+  const WL = drv.reduce((a, r) => a + r._L, 0), hid = (cam, x, z, far) => { if (!cam) return true; const e = cam.matrixWorld.elements, dx = x - cam.position.x, dz = z - cam.position.z, d = Math.hypot(dx, dz); return d > far || (d > 14 && -(dx * e[8] + dz * e[10]) < d * 0.25); }, Rh = { x: 0, z: 0, hx: 1, hz: 0 };
+  function rehome(c, cam) {
+    if (c.x != null && !hid(cam, c.x, c.z, 170)) return false;
+    for (let k = 0; k < 12; k++) { let t = R() * WL, r = drv[0]; for (const q of drv) { r = q; if ((t -= q._L) <= 0) break; } const d = R() < 0.5 ? 1 : -1, s = 4 + R() * Math.max(1, r._L * 0.6 - 4), sd = d > 0 ? s : r._L - s; lanePose(r, sd, d, Rh); if (!hid(cam, Rh.x, Rh.z, 170)) continue;
+      if (moving.some((o) => o !== c && o.x != null && (o.x - Rh.x) ** 2 + (o.z - Rh.z) ** 2 < 400)) continue; c.road = r; c.s = sd; c.dir = d; c.v = 0; c.y = null; c.man = null; c.hold = false; c.holdT = 0; c.pick = null; c.jam = 0; c.done = 0; c.leaving = c.entering = false; c.side = 0; return true; }
+    return false;
   }
   const bez = (m, t, o) => { const u = 1 - t, a = u * u * u, b = 3 * u * u * t, cc = 3 * u * t * t, d = t * t * t; o.x = a * m.p0[0] + b * m.p1[0] + cc * m.p2[0] + d * m.p3[0]; o.z = a * m.p0[1] + b * m.p1[1] + cc * m.p2[1] + d * m.p3[1];
     let hx = 3 * u * u * (m.p1[0] - m.p0[0]) + 6 * u * t * (m.p2[0] - m.p1[0]) + 3 * t * t * (m.p3[0] - m.p2[0]), hz = 3 * u * u * (m.p1[1] - m.p0[1]) + 6 * u * t * (m.p2[1] - m.p1[1]) + 3 * t * t * (m.p3[1] - m.p2[1]); const l = Math.hypot(hx, hz) || 1; o.hx = hx / l; o.hz = hz / l; return o; };
@@ -427,7 +439,7 @@ export function createCars({ group, roads, field, ground, occupied, railNear, R,
   function update(dt, night, cam = null) {
     dt = Math.min(dt, 0.1);
     for (const c of moving) {
-      let vt = c.v0;
+      let vt = c.v0; if (c.done && rehome(c, cam)) { /* 새 길에서 출발 */ }
       // 서로 막혀 14초 넘게 못 움직이면 (안 보이는 곳에서) 다른 가장자리 길로 다시 들어옴
       c.jam = c.v < 0.1 && !c.leaving && !c.entering ? (c.jam || 0) + dt : 0;
       if (c.jam > 14 && edgeEnds.length && cam && c.x != null) { const dx = c.x - cam.position.x, dz = c.z - cam.position.z, e = cam.matrixWorld.elements, d = Math.hypot(dx, dz); if (d > 140 || (d > 12 && -(dx * e[8] + dz * e[10]) < d * 0.2)) { const en = edgeEnds[Math.floor(R() * edgeEnds.length)]; c.road = en.r; c.dir = en.e ? -1 : 1; c.s = en.e ? en.r._L + 88 : -88; c.entering = true; c.leaving = false; c.man = null; c.hold = null; c.y = null; c.jam = 0; } }
@@ -456,7 +468,7 @@ export function createCars({ group, roads, field, ground, occupied, railNear, R,
           }
         } else if (c.entering) { if (c.s >= 0 && c.s <= c.road._L) c.entering = false; }
         else if ((c.dir > 0 && c.s >= L - 2.5) || (c.dir < 0 && c.s <= 2.5)) { endOfRoad(c); if (c.hold) { c.s = c.dir > 0 ? L - 2.5 : 2.5; c.v = 0; } }
-        else if (r._branch.length) { for (const b of r._branch) { const sb = b.j * 4; if ((s0 - sb) * (c.s - sb) <= 0 && s0 !== c.s && R() < 0.3 && clearFor(c, b.q, b.s + b.dir * 12, b.dir)) { startMan(c, b.q, b.s + b.dir * 12, b.dir); break; } } }
+        else if (r._branch.length) { for (const b of r._branch) { const sb = b.j * 4; if ((s0 - sb) * (c.s - sb) <= 0 && s0 !== c.s && R() < 0.3 && okTurn(r, sb, c.dir, b.q, b.s + b.dir * 12, b.dir) && clearFor(c, b.q, b.s + b.dir * 12, b.dir)) { startMan(c, b.q, b.s + b.dir * 12, b.dir); break; } } }
         if (!c.man) { lanePose(c.road, c.s, c.dir, A);
           c.side = (c.side || 0) + ((c.sideT || 0) - (c.side || 0)) * Math.min(1, dt * (c.sideT ? 3.0 : 0.8));             // 마주 오는 차를 비켜 오른쪽 가장자리로 (좁은 길)
           if (c.side > 0.01) { const w = _o.w || 4, ex = c.side * Math.max(0, Math.max(w / 2 - 0.9, 1.05) - laneOff(w)); A.x -= A.hz * ex; A.z += A.hx * ex; } }
@@ -475,5 +487,5 @@ export function createCars({ group, roads, field, ground, occupied, railNear, R,
   function laneSamples(step = 2) { const out = []; for (const r of drv) for (const dir of [1, -1]) { const o = lanePose(r, dir > 0 ? r._L - 1 : 1, dir, {}); for (const e of [1.5, 3.5, 5.5]) out.push({ x: o.x + o.hx * e, z: o.z + o.hz * e, hx: o.hx, hz: o.hz, y: gAt(o.x, o.z) ?? 0, end: true }); } for (const r of drv) for (const dir of [1, -1]) for (let s = 2; s < r._L - 2; s += step) { const o = lanePose(r, s, dir, {}); out.push({ x: o.x, z: o.z, hx: o.hx, hz: o.hz, y: gAt(o.x, o.z) ?? 0, r: r._ci, s, dir }); } return out; }
   function dropOff() { for (const k of KINDS) all[k] = all[k].filter((c) => !c.off); for (let i = parked.length - 1; i >= 0; i--) if (parked[i].off) parked.splice(i, 1); }
   update(0.016, 0);
-  return { laneSamples, dropOff, setPeds: (f) => { peds = f; }, update, parked, moving, drivable: drv.length, edgeEnds: edgeEnds.length, meshes, stats: { cars: parked.length, moving: moving.length } };
+  return { laneSamples, dropOff, setPeds: (f) => { peds = f; }, update, parked, moving, drivable: drv.length, edgeEnds: edgeEnds.length, meshes, stats: { cars: parked.length, moving: moving.length, roads: drv.length, edges: edgeEnds.length } };
 }

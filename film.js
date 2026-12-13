@@ -103,7 +103,7 @@ function makeAudio() {
     stop() { master.gain.cancelScheduledValues(t()); master.gain.linearRampToValueAtTime(0, t() + 1.0); setTimeout(() => ac.close().catch(() => {}), 1400); } };
 }
 
-export function playFilm({ film, url, ready, onLive, loadText }) {
+export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
   return new Promise((resolve) => {
     const st = document.createElement("style"); st.textContent = CSS; document.head.append(st);
     const root = document.createElement("div"); root.id = "film";
@@ -168,7 +168,7 @@ export function playFilm({ film, url, ready, onLive, loadText }) {
     }
     function finish() {
       if (done || closing) return; closing = true; clearTimeout(timer); clearInterval(typer); try { speechSynthesis?.cancel(); } catch { /* */ }
-      op?.dispose(); op = null;
+      op?.dispose(); op = null; try { onClosing?.(); } catch { /* */ }   // 사라지기 시작할 때 다음 화면(이야기 첫 카드)을 밑에 깔아 둠 — 예전엔 1.1초 동안 3D 세계가 잠깐 비쳤음 (2026-12-13 사용자: 그 장면 삭제)
       root.classList.add("out"); root.style.pointerEvents = "none"; audio?.stop(); try { vo?.pause(); } catch { /* */ }
       if (music) { const m = music, v0 = m.volume, tF = performance.now(); const fade = () => { const u = (performance.now() - tF) / 1100; if (u >= 1) { m.pause(); return; } m.volume = v0 * (1 - u); requestAnimationFrame(fade); }; fade(); }
       setTimeout(() => { done = true; cancelAnimationFrame(raf); setLive(false); root.remove(); st.remove(); window.removeEventListener("keydown", onKey, true); resolve(); }, 1150);

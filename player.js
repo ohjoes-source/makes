@@ -13,7 +13,7 @@ export function buildColliders(meshes, onProgress) {
     const g = m.geometry;
     if (!g.boundsTree) g.boundsTree = new MeshBVH(g, { strategy: CENTER, maxLeafTris: 12 });
     if (!g.boundingBox) g.computeBoundingBox();
-    out.push(m); onProgress?.(++i, meshes.length);
+    m.userData.__colG = g; out.push(m); onProgress?.(++i, meshes.length);
   }
   return out;
 }
@@ -46,7 +46,7 @@ export function createPlayer({ camera, dom, colliders, groundAt, sea, onLock, ph
     for (const m of colliders) {
       if (m.userData.__off || (!m.visible && !m.userData.collideHidden)) continue;
       if (!m.geometry.boundingBox.intersectsBox(box)) continue;
-      m.geometry.boundsTree.shapecast({
+      (m.userData.__colG || m.geometry).boundsTree.shapecast({
         intersectsBounds: (b) => b.intersectsBox(box),
         intersectsTriangle: (tri) => {
           const d = tri.closestPointToSegment(seg, tp, cp);
@@ -73,7 +73,7 @@ export function createPlayer({ camera, dom, colliders, groundAt, sea, onLock, ph
     for (const m of colliders) {
       if (m.userData.__off) continue; const bb = m.geometry.boundingBox;
       if (x < bb.min.x - 1 || x > bb.max.x + 1 || z < bb.min.z - 1 || z > bb.max.z + 1 || y + 0.6 < bb.min.y) continue;
-      const hit = m.geometry.boundsTree.raycastFirst(ray.ray, THREE.DoubleSide);
+      const hit = (m.userData.__colG || m.geometry).boundsTree.raycastFirst(ray.ray, THREE.DoubleSide);
       if (hit && hit.distance <= ray.far && hit.point.y > best) best = hit.point.y;
     }
     return best;

@@ -12,9 +12,6 @@ const CSS = `
 #split iframe.ok{opacity:1}
 #split .wait{position:absolute;inset:0;display:grid;place-items:center;font-size:1.8vh;text-shadow:0 1px 6px rgba(0,0,0,.7)}
 #split button{font:inherit;cursor:pointer;border:0}
-#vid-btn{position:fixed;right:180px;top:132px;z-index:33;height:38px;padding:0 13px 0 11px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(16,22,28,.62);color:#dfe7ec;font:600 13px/38px "Pretendard","Malgun Gothic",sans-serif;letter-spacing:.04em;cursor:pointer;user-select:none;backdrop-filter:blur(6px);display:none}
-#vid-btn.on{display:block}#vid-btn:hover{background:rgba(30,40,48,.8)}#vid-btn::before{content:"";display:inline-block;margin-right:8px;border-left:9px solid #ff7b72;border-top:5.5px solid transparent;border-bottom:5.5px solid transparent;vertical-align:-.5px}
-body.clean #vid-btn,body.st-on #vid-btn{display:none}
 #split .bar{position:absolute;left:2.4vh;top:2.4vh;z-index:4;display:none;gap:1vh}
 #split .bar button{padding:1.1vh 1.9vh;border-radius:99vh;background:rgba(16,18,22,.62);color:#fff;font-size:1.7vh;font-weight:600}
 #split .bar button:hover{background:rgba(16,18,22,.82)}
@@ -28,6 +25,11 @@ body.clean #vid-btn,body.st-on #vid-btn{display:none}
 #split.full{pointer-events:auto;cursor:none}#split.full.mv{cursor:default}
 #split.full .bar{opacity:0;transition:opacity .25s}#split.full.mv .bar{opacity:1}
 body.vid-on>*:not(#split):not(canvas){visibility:hidden!important}
+#plan{position:fixed;left:1.8vw;top:13.6vh;width:31vw;height:70vh;z-index:34;background:rgba(246,246,244,.97);border-radius:4px;box-shadow:0 10px 44px rgba(0,0,0,.36);overflow:hidden;opacity:0;transform:translateX(-14px);pointer-events:none;transition:opacity .3s,transform .4s;font-family:"Pretendard","Malgun Gothic",system-ui,sans-serif;color:#1d2226}
+body.plan-on #card{opacity:0!important}#plan.on{opacity:1;transform:none;pointer-events:auto}#plan iframe{position:absolute;left:0;top:7.4vh;width:100%;height:57vh;border:0;background:transparent;color-scheme:normal;opacity:0;transition:opacity .35s}#plan iframe.ok{opacity:1}#plan.pic iframe{display:none}#plan .pic{position:absolute;left:1vw;right:1vw;top:7.6vh;height:56.4vh}#plan .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;opacity:0;transition:opacity .25s}#plan .pic img.on{opacity:1}
+#plan h3{position:absolute;left:1.2vw;right:7.5vw;top:1.9vh;margin:0;font-size:2.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;letter-spacing:-.01em}#plan h3 small{display:block;margin:.5vh 0 0;font-size:1.5vh;overflow:hidden;text-overflow:ellipsis;font-weight:500;color:#5c656c}
+#plan nav{position:absolute;left:.6vw;right:.6vw;bottom:.9vh;display:flex;flex-wrap:wrap;justify-content:center;gap:0 .1vw}#plan nav span{padding:.5vh .5vw;font-size:1.45vh;white-space:nowrap;font-weight:600;color:#6a737a;border-bottom:3px solid transparent;cursor:pointer}#plan nav span.on{color:#d9433f;border-color:#d9433f}
+#plan .wt{position:absolute;inset:0;display:grid;place-items:center;font-size:2vh;color:#5c656c;pointer-events:none}#plan .kk{position:absolute;right:1.1vw;top:2.2vh;font-size:1.35vh;color:#7b848a}#plan .nmtog{position:absolute;right:1.1vw;top:4.8vh;padding:.35vh .8vw;font:600 1.4vh "Pretendard","Malgun Gothic",sans-serif;color:#6a737a;background:transparent;border:1px solid #c5cacd;border-radius:20px;cursor:pointer}#plan .nmtog.on{color:#fff;background:#d9433f;border-color:#d9433f}#plan .nmtog::before{content:"끔 · ";font-weight:500}#plan .nmtog.on::before{content:"켬 · "}
 #split .fade{position:absolute;inset:0;z-index:5;background:#000;opacity:0;pointer-events:none;transition:opacity .16s}
 #split .fade.on{opacity:1}
 `;
@@ -38,13 +40,12 @@ export function createDongSplit({ videos = {}, stops, tour, dongOpen = null, can
   el.innerHTML = `<section class="md"><div class="bg"></div><div class="wait">모형을 불러오는 중…</div><iframe title="동 모형 — 누르면 층이 벌어집니다" allowtransparency="true"></iframe><video muted playsinline preload="auto"></video>
       <div class="bar"><button type="button" data-a="back">← 설명으로 (Esc)</button><button type="button" data-a="pause">멈춤 (Space)</button></div></section><div class="fade"></div>`;
   document.body.append(el);
-  const vidB = document.createElement("div"); vidB.id = "vid-btn"; vidB.setAttribute("role", "button"); vidB.textContent = "내부 영상"; document.body.append(vidB);   // 내부 영상 = 오른쪽 위 따로 단추 (2026-12-09 사용자)
   const q = (s) => el.querySelector(s), ifr = q("iframe"), fade = q(".fade"), wait = q(".wait"), vid = q("video"); vid.muted = true;
   const host = location.hostname === "localhost" ? "127.0.0.1" : location.hostname === "127.0.0.1" ? "localhost" : location.hostname, base = `${location.protocol}//${host}${location.port ? ":" + location.port : ""}`;
   const S = { dong: null, info: null, idx: -1, on: false, video: false, paused: false, busy: false };
   const post = (cmd) => ifr.contentWindow?.postMessage({ iv: 1, cmd }, "*");
   const has = (sp) => !!(enabled && sp && sp.split !== false && sp.photo && sp.dong && sp.dong !== "J");
-  const setOpen = (v) => { S.opened = v; }, vidShow = () => { vidB.classList.toggle("on", S.on && !S.video && !!videos[S.dong]); vidB.title = "내부 영상 (V)"; };
+  const setOpen = (v) => { S.opened = v; }, vidShow = () => {};   // (내부 영상 단추는 뺌 — V 키만, 2026-12-12 사용자)
   function prepare(sp) {                                        // 그 동의 영상(· 모형)을 미리 (이동하는 동안)
     if (!has(sp)) return;
     if (S.dong !== sp.dong) { S.dong = sp.dong; S.info = null; setOpen(false); const u = videos[sp.dong]; if (u) { vid.src = u; vid.load(); } else vid.removeAttribute("src"); }
@@ -76,30 +77,53 @@ export function createDongSplit({ videos = {}, stops, tour, dongOpen = null, can
     if ("open" in m) setOpen(m.open);
   });
   const toggle = () => { if (!inplace) return post("toggle"); const o = dongOpen.toggle(); if (o != null) { S.want = false; setOpen(o); } else S.want = true; };   // (아직 모형을 읽는 중이면 다 읽는 대로 열림)
-  // X = 보기 방식 바꾸기 (실제 건물이 떠올라 열림 ↔ 오른쪽에 모형)
-  function setStyle(v) { if (v === inplace) return; inplace = v; el.classList.toggle("inplace", v); if (v) post("hide"); else { dongOpen.update(null, 0); if (S.idx >= 0) prepare(stops[S.idx]); if (S.on) post("show"); } setOpen(false); }
+  // X = 도면처럼 보기 (2026-12-12 사용자: 보기 방식 바꾸기 대신 내부 모형 보기의 '도면처럼' → 화면 가득 말고 왼쪽에 그림으로 표시한 크기만큼) — 흰 창에 층마다 평면 → 단면 A · B …, ← → 로 넘기고 X · Esc 로 닫음. 동은 오른쪽에서 그대로 보이고 Space 는 투어 차례대로, 층을 하나씩 밝히는 동안에는 도면도 그 층으로.
+  //   그리는 것은 내부 모형 보기(/viewer/)라 실 이름 · 면적 · 잘린 벽이 그대로
+  //   그림은 미리 뽑아 둔 것(present/tools/plan_shots.py → 발표/단면/plan_*.jpg) — 누르면 바로 뜨고 세계가 안 느려짐. 그림이 없는 동만 내부 모형 보기를 띄움
+  const PL = { el: null, ifr: null, d: null, list: [], i: 0, on: false, ready: false, pics: null };
+  fetch("/data/발표/구운빛/도면보기.json").then((r) => (r.ok ? r.json() : null)).then((j) => { PL.pics = j; }).catch(() => 0);
+  const picOf = (c) => { const b = PL.el.querySelector(".pic"), W = b.clientWidth || 1, H = b.clientHeight || 1; let best = null; const im = c.im || {}, nx = PL.lbl === false && (im.px || im.lx); for (const [kk, q] of Object.entries(im)) { if ((kk.length > 1) !== !!nx) continue; const k = Math.min(W / q[1], H / q[2]); if (!best || k > best.k) best = { k, u: "/data/발표/" + q[0] }; } return best?.u; };
+  function planGo(i) { PL.i = Math.max(0, Math.min(PL.list.length - 1, i)); const it = PL.list[PL.i]; if (!it) return;
+    if (it.im) { const b = PL.el.querySelector(".pic"), u = picOf(it), im = new Image(), tk = (PL.tk = (PL.tk || 0) + 1); im.alt = `${PL.d}동 ${it.t} 도면`; im.onload = () => { if (tk !== PL.tk) return; const old = [...b.children]; b.append(im); im.getBoundingClientRect(); im.classList.add("on"); for (const o of old) { o.classList.remove("on"); setTimeout(() => o.remove(), 260); } PL.el.querySelector(".wt").textContent = ""; }; im.src = u; for (const q of [PL.list[PL.i + 1], PL.list[PL.i - 1]]) if (q?.im) new Image().src = picOf(q); }
+    else PL.ifr.contentWindow?.postMessage({ iv: 1, cmd: "draw", cut: it.id }, "*");
+    const sm = document.createElement("small"); sm.textContent = String(it.n || "").replace(/\s*\(?\bD\d+\)?/g, ""); PL.el.querySelector("h3").replaceChildren(`${PL.d}동 ${it.t}`, sm); [...PL.el.querySelectorAll("nav span")].forEach((x, k) => x.classList.toggle("on", k === PL.i)); }
+  function planLbl() { PL.lbl = !PL.lbl; PL.el.querySelector(".nmtog").classList.toggle("on", PL.lbl); if (PL.list[PL.i]?.im) planGo(PL.i); else { const d = PL.ifr.contentDocument?.getElementById("tLbl"); if (d && d.checked !== PL.lbl) d.click(); } }   // 실 이름표 켜고 끄기 (2026-12-13 사용자)
+  function planList(cuts) { PL.ready = true; PL.list = cuts; PL.hl = -1; const nav = PL.el.querySelector("nav"); nav.innerHTML = ""; cuts.forEach((c, k) => { const b = document.createElement("span"); b.textContent = c.t; b.onclick = (ev) => { ev.stopPropagation(); planGo(k); }; nav.append(b); }); planGo(0); }
+  function plan(on, d = S.dong) {
+    if (!on) { PL.on = false; PL.el?.classList.remove("on"); document.body.classList.remove("plan-on"); window.focus(); return; }
+    if (d === "G") return;
+    if (!PL.el) { const e = document.createElement("div"); e.id = "plan"; e.innerHTML = `<iframe title="도면처럼 보기"></iframe><div class="pic"></div><h3></h3><div class="kk">← → 넘기기 · N 실명 · X 닫기</div><button class="nmtog on" type="button">실명</button><div class="wt"></div><nav></nav>`; document.body.append(e); PL.el = e; PL.ifr = e.querySelector("iframe"); PL.lbl = true; e.querySelector(".nmtog").onclick = (ev) => { ev.stopPropagation(); planLbl(); }; }
+    PL.on = true; PL.el.classList.add("on"); document.body.classList.add("plan-on");
+    if (PL.d !== d) { PL.d = d; PL.ready = false; PL.list = []; PL.i = 0; PL.ifr.classList.remove("ok"); PL.el.querySelector(".pic").innerHTML = ""; PL.el.querySelector(".wt").textContent = "도면을 불러오는 중…"; PL.el.querySelector("nav").innerHTML = ""; PL.el.querySelector("h3").textContent = `${d}동`; const c = PL.pics?.[d]; PL.el.classList.toggle("pic", !!c); if (c) planList(c); else PL.ifr.src = `${base}/viewer/index.html?d=${d}&c=1&v=draw`; }
+  }
+  window.addEventListener("message", (e) => { const m = e.data; if (!m || m.iv !== 1 || !PL.ifr || e.source !== PL.ifr.contentWindow) return;
+    if (m.key) { window.dispatchEvent(new KeyboardEvent("keydown", { key: m.key, bubbles: true, cancelable: true })); return; }
+    if (m.error) PL.el.querySelector(".wt").textContent = m.error;
+    if (m.ready && m.cuts && !PL.ready) { PL.el.querySelector(".wt").textContent = ""; planList(m.cuts); setTimeout(() => PL.ifr.classList.add("ok"), 260); } });
   if (canvas) {                                      // 건물을 누르면 열림 (끌기는 아님)
     let dn = null; canvas.addEventListener("pointerdown", (e) => { dn = [e.clientX, e.clientY]; });
     canvas.addEventListener("pointerup", (e) => { if (inplace && S.on && !S.video && dn && Math.hypot(e.clientX - dn[0], e.clientY - dn[1]) < 6 && dongOpen.hit(e)) toggle(); dn = null; });
     canvas.addEventListener("pointermove", (e) => { if (isTour()) canvas.style.cursor = inplace && S.on && dongOpen.hit(e) ? "pointer" : ""; });
   }
-  vidB.addEventListener("click", (e) => { e.stopPropagation(); video(true); });
   q(".bar").addEventListener("click", (e) => { const a = e.target.closest?.("[data-a]")?.dataset.a; if (a === "back") video(false); else if (a === "pause") pause(); });
 
+  // 둥지를 떠날 때는 늘 걸어 나가 플랫폼에 탐 (2026-12-12: 다시 조립되는 4초 사이에 Space 를 한 번 더 누르면 그대로 이동 구간으로 넘어가 플랫폼 안 둘러보기가 통째로 빠졌음)
+  function walkOut() { const d = stops[S.idx]?.dong; S.gone = true; Promise.resolve(onReverse(d)).then((ok) => { if (!ok) tour.next(); }); }
   return {
-    enabled, has, state: S,
+    enabled, has, state: S, plan: PL, openPlan: plan,
     // 매 장: 띄우고 거두기를 정하고, 내부 영상이 화면을 다 덮었으면 true (세계를 안 그림)
     update(dt) {
       if (!enabled) return false;
       const ts = tour.state;
-      if (!isTour()) { hide(); S.idx = -1; if (inplace) dongOpen.update(null, dt); return false; }
+      if (PL.on && isTour()) { if (ts.phase !== "hold" || stops[ts.stop]?.dong !== PL.d) plan(false); else if (PL.ready && inplace) { const k = dongOpen.hlIndex?.() ?? -1; if (k >= 0 && k !== PL.hl && k < PL.list.length) planGo(k); PL.hl = k; } }
+      if (!isTour()) { if (PL.on) plan(false); hide(); S.idx = -1; if (inplace) dongOpen.update(null, dt); return false; }
       if (inplace) { const h = ts.phase === "hold" && has(stops[ts.stop]) && stops[ts.stop].dong !== "G"; const nx = stops[ts.stop + 1], cov = !stops[ts.stop]?.photo || ts.t > 3.4; if (ts.phase === "hold" && cov && (!h || dongOpen.state.ready) && nx && has(nx) && nx.dong !== "G") dongOpen.load(nx.dong); dongOpen.update(h ? stops[ts.stop].dong : null, S.video ? 0 : dt, cov);   // 다음 동 모형은 사진이 화면을 덮은 동안 미리 (이동 중 · 막 도착했을 때 끊기지 않게)
       }
       if (ts.phase === "travel" && ts.t > 0.8) prepare(stops[ts.leg]);
       const i = ts.phase === "hold" ? ts.stop : -1;
       if (S.want && S.on && !S.opened) toggle();
-      if (S.rev && dongOpen.state.p <= 0.001) { S.rev = false; onReverse(stops[S.idx]?.dong); }
-      if (i !== S.idx) { hide(); S.want = false; S.lit = false; S.closed = false; S.idx = i; if (i >= 0) prepare(stops[i]); }
+      if (S.rev && dongOpen.state.p <= 0.001) { S.rev = false; walkOut(); }
+      if (i !== S.idx) { hide(); S.want = false; S.lit = false; S.closed = false; S.gone = false; S.idx = i; if (i >= 0) prepare(stops[i]); }
       if (i < 0 || !has(stops[i])) return false;
       ts.t = Math.min(ts.t, 17);                                 // 저절로 다음 동으로 넘어가지 않음 (Space · → 로)
       if (ts.photoOut && !ts.photoPin && !ts.editing) { if (ts.t > 8.3) show(stops[i]); } else hide();
@@ -108,18 +132,24 @@ export function createDongSplit({ videos = {}, stops, tour, dongOpen = null, can
     },
     // 투어 단축키보다 먼저: 처리했으면 true
     key(e) {
+      if (PL.on && isTour()) { const q = e.key.toLowerCase(); if (q === "x" || q === "escape") plan(false); else if (q === "n") planLbl(); else if (e.key === "ArrowRight") planGo(PL.i + 1); else if (e.key === "ArrowLeft") planGo(PL.i - 1); else if (q !== " " && q !== "enter" && q !== "pagedown" && q !== "v") return /^[1-9]$/.test(e.key) ? (planGo(+e.key - 1), true) : false; else { if (q === "v") plan(false); return this.step(e); } return true; }
+      return this.step(e);
+    },
+    step(e) {
+      if (enabled && isTour() && S.idx >= 0 && e.key.toLowerCase() === "x" && stops[S.idx]?.dong && !S.video) { const d = stops[S.idx].dong; if (d !== "G" && d !== "J") plan(true, d); return true; }
       if (!enabled || !isTour() || S.idx < 0 || !has(stops[S.idx]) || tour.state.editing) return false;
       const k = e.key.toLowerCase(), nx = e.key === " " || e.key === "ArrowRight" || e.key === "PageDown";
       if (S.video) { if (e.key === " ") { pause(); return true; } if (nx || ["escape", "enter", "v", "arrowleft", "pageup"].includes(k)) { video(false); return true; } return false; }
-      if (S.busy) return nx;
+      if (S.busy || (nx && S.rev)) return nx;                    // (다시 조립되는 동안 누른 Space 는 삼킴)
       if (nx && !tour.state.photoOut && !tour.state.photoPin) { tour.state.t = Math.max(tour.state.t, 6.91); return true; }   // 사진을 보는 동안 Space = 사진 걷고 동 둘러보기로
       // 다음 트리거 차례 (2026-12-09 사용자): ① 층이 열림 → ② 아래층부터 2초씩 한 층씩 하이라이트 → ③ 거꾸로 닫혀 원래 자리 → ④ 다음 동
       if (nx && inplace && S.opened && !S.lit) { if (dongOpen.highlight() != null) S.lit = true; return true; }      // (열리는 중이면 기다림)
       if (nx && inplace && S.opened) { toggle(); S.closed = true; if (onReverse && stops[S.idx]?.dong === "B") S.rev = true; return true; }   // 둥지만: 다시 조립되면 1층 로비부터 거꾸로 걸어 플랫폼으로 (2026-12-10)
       if (nx && !S.opened && !S.want && !S.closed && (inplace ? stops[S.idx].dong !== "G" : S.canOpen && S.info)) { if (!S.on) show(stops[S.idx]); toggle(); return true; }
-      if (S.on && k === "x") { setStyle(!inplace); return true; }
+      if (nx && onReverse && stops[S.idx]?.dong === "B" && !S.gone) { walkOut(); return true; }
       if (S.on && k === "v") { video(true); return true; }
       if (S.on && e.key === "Enter") { toggle(); return true; }
+      if (e.key === "Enter" && inplace && stops[S.idx].dong !== "G") { if (!tour.state.photoOut && !tour.state.photoPin) tour.state.t = Math.max(tour.state.t, 6.91); else { show(stops[S.idx]); toggle(); } return true; }   // 설명 글이 뜨기 전에 눌러도
       return false;
     },
   };

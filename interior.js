@@ -9,7 +9,7 @@
 //   재질 = 모형의 이름 있는 PBR 재질 + 보기 화면과 같은 상자 투영 무늬(설명 json materials — UV 가 없어 모형 좌표로) + 안개 · 밤 실내등(uLamp).
 import * as THREE from "three";
 import { fogify, noEdge, U } from "./env.js";
-import { loadGLB } from "./world.js";
+import { loadGLB, mats as worldMats, SYN_RED, weldNormals } from "./world.js";
 import { ARCH_U } from "./materials.js";
 import { createAquarium } from "./aquarium.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
@@ -208,6 +208,34 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
       geo.userData.deterrace = [n, nd]; }
     return n;
   }
+  // 꺾인 모서리를 건너 섞지 않는 법선 (2026-12-12 사용자: H동 외벽이 이상하게 보임) — 모형에 법선이 없어 모서리 꼭짓점의 법선이 45° 기울고, 셰이더가 면과 32° 넘게 어긋난 곳만 면 법선으로 바꿔
+  //   벽마다 모서리를 따라 물결 같은 경계가 생겼음. 꼭짓점마다 37° 안으로 같은 쪽을 보는 면만 넓이로 더함 (평평한 벽 = 고른 벽, 둥근 지붕 = 매끈). 면이 많은 조각(곡면)은 예전대로
+  const CREASE_KINDS = new Set(["skin", "objects", "shell", "deck", "stair"]), CREASE_MAX = 40000;
+  function creaseNormals(geo, cos = 0.8) {
+    const P = geo.attributes.position, I = geo.index ? geo.index.array : null, nf = I ? I.length / 3 : P.count / 3; if (!nf || nf > (geo.attributes._gi0 ? 400000 : CREASE_MAX)) return false;          // (빛을 구운 모형은 면을 잘게 나눠 조각마다 면이 많음)
+    const ng = I ? geo.toNonIndexed() : geo, Q = ng.attributes.position, n3 = nf * 3, ids = new Int32Array(n3), head = [], next = new Int32Array(n3).fill(-1), map = new Map(), FN = new Float32Array(n3), FU = new Float32Array(n3), N = new Float32Array(n3 * 3);
+    for (let v = 0; v < n3; v++) { const k = Math.round(Q.getX(v) * 1000) + "," + Math.round(Q.getY(v) * 1000) + "," + Math.round(Q.getZ(v) * 1000); let u = map.get(k); if (u === undefined) { u = head.length; map.set(k, u); head.push(-1); } ids[v] = u; next[v] = head[u]; head[u] = v; }
+    for (let t = 0; t < nf; t++) { const i = t * 3, ax = Q.getX(i), ay = Q.getY(i), az = Q.getZ(i), ux = Q.getX(i + 1) - ax, uy = Q.getY(i + 1) - ay, uz = Q.getZ(i + 1) - az, wx = Q.getX(i + 2) - ax, wy = Q.getY(i + 2) - ay, wz = Q.getZ(i + 2) - az;
+      const nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, l = Math.hypot(nx, ny, nz) || 1; FN[i] = nx; FN[i + 1] = ny; FN[i + 2] = nz; FU[i] = nx / l; FU[i + 1] = ny / l; FU[i + 2] = nz / l; }
+    for (let v = 0; v < n3; v++) { const t = Math.floor(v / 3) * 3, fx = FU[t], fy = FU[t + 1], fz = FU[t + 2]; let x = 0, y = 0, z = 0;
+      for (let q = head[ids[v]]; q >= 0; q = next[q]) { const o = Math.floor(q / 3) * 3; if (FU[o] * fx + FU[o + 1] * fy + FU[o + 2] * fz > cos) { x += FN[o]; y += FN[o + 1]; z += FN[o + 2]; } }
+      const l = Math.hypot(x, y, z); if (l > 1e-12) { N[v * 3] = x / l; N[v * 3 + 1] = y / l; N[v * 3 + 2] = z / l; } else { N[v * 3] = fx; N[v * 3 + 1] = fy; N[v * 3 + 2] = fz; } }
+    if (ng !== geo) { for (const k of Object.keys(ng.attributes)) geo.setAttribute(k, ng.attributes[k]); geo.setIndex(null); }
+    geo.setAttribute("normal", new THREE.BufferAttribute(N, 3)); return true;
+  }
+  // 화면에서 빼는 조각 [층, 종류, u0, u1, 높이0, 높이1, v0, v1] (모형 좌표 m — 세 꼭짓점이 모두 든 삼각형): H동 지붕 테라스 가장자리 유리난간 (2026-12-12 사용자: 삭제)
+  const STRIP = { H: [["L2", /^(rail|glass)$/, -5.2, -4.95, 3.2, 4.7, -5.4, 0.8]], B: [["*", /^objects$/, -0.17, -0.02, -0.12, 13.7, 4.28, 4.54]] };   // B: 둥지 계단실 한가운데 1층 ~ 지붕까지 혼자 선 강철 막대 (2026-12-13 사용자: 삭제)
+  function prepGeo(d, o, kind) {
+    // 맨 위 지붕 윗면에 붙은 실내 마감(흰 칠)은 뺌 — 가까이 가면 H동 파란 지붕이 흰색으로 바뀌었음 (2026-12-12)
+    if (kind === "finish") { const top = Math.max(...(man.dongs[d].interior.levels || []).map((l) => l.fl ?? l[1] ?? -1e9), -1e9), P = o.geometry.attributes.position, I = o.geometry.index?.array, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+      if (I && top > -1e8) { const J = []; for (let t = 0; t < I.length; t += 3) { a.fromBufferAttribute(P, I[t]).applyMatrix4(o.matrixWorld); b.fromBufferAttribute(P, I[t + 1]).applyMatrix4(o.matrixWorld); c.fromBufferAttribute(P, I[t + 2]).applyMatrix4(o.matrixWorld); const y = Math.min(a.y, b.y, c.y); b.sub(a); c.sub(a); b.cross(c); if (y > top + 2.4 && b.y > 0.7 * b.length()) continue; J.push(I[t], I[t + 1], I[t + 2]); }
+        if (J.length < I.length) o.geometry.setIndex(new THREE.BufferAttribute(Uint32Array.from(J), 1)); } }
+    const L = STRIP[d]?.filter((q) => (q[0] === "*" || o.name.startsWith(q[0] + "__")) && q[1].test(kind)), g = o.geometry;
+    if (L?.length) { const P = g.attributes.position, I = g.index ? g.index.array : Uint32Array.from({ length: P.count }, (_, i) => i), J = [], v = new THREE.Vector3(), inn = (i, q) => { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); return v.x > q[2] && v.x < q[3] && v.y > q[4] && v.y < q[5] && v.z > q[6] && v.z < q[7]; };
+      for (let t = 0; t < I.length; t += 3) if (!L.some((q) => inn(I[t], q) && inn(I[t + 1], q) && inn(I[t + 2], q))) J.push(I[t], I[t + 1], I[t + 2]);
+      if (J.length < I.length) g.setIndex(new THREE.BufferAttribute(Uint32Array.from(J), 1)); }
+    if (!g.attributes.normal && !(CREASE_KINDS.has(kind) && !smoothK(d, kind) && creaseNormals(g))) g.computeVertexNormals();
+  }
   const QS = new URLSearchParams((window.__MQ ?? location.search)), DET_H = QS.has("dh") ? +QS.get("dh") : 0, CREASE = QS.has("crease") ? (+QS.get("crease") < -1 ? null : +QS.get("crease")) : 0.7;   /* 2026-12-11: 켜 펴기(deterrace)는 끔 — 둥지 3층 천장 띠 위 끝의 0.1m 세로 조각을 접어 톱니를 만들었음. 법선은 꺾인 모서리(약 45° 넘음)를 건너 섞지 않음 — 세로 띠 ↔ 천장 아랫면 빛 번짐. 예전 방식 = ?dh=0.13&crease=-2 */
   function smoothNormals(geo, R = 0.3) {
     if (DET_H > 0) deterrace(geo, DET_H);
@@ -274,7 +302,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
       fs = fs.replace("#include <envmap_physical_pars_fragment>", THREE.ShaderChunk.envmap_physical_pars_fragment.replace("reflectVec = inverseTransformDirection( reflectVec, viewMatrix );", "reflectVec = inverseTransformDirection( reflectVec, viewMatrix );\n\t\treflectVec = pbBox( reflectVec );"));
       // 법선: 모형에 법선이 없어 computeVertexNormals 로 만든 부드러운 법선 — 판 · 상자 모서리에서 면 전체가 비스듬히 칠해지던 것 → 면과 32° 넘게 어긋나면 면 법선
       if (pend) fs = fs.replace("#include <common>", "#include <common>\nfloat gMet = 0.0;").replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n{ vec3 dc = diffuseColor.rgb; float mx = max( dc.r, max( dc.g, dc.b ) ), sa = ( mx - min( dc.r, min( dc.g, dc.b ) ) ) / max( mx, 1e-4 ); gMet = smoothstep( 0.22, 0.45, sa ); metalnessFactor = max( metalnessFactor, gMet * 0.9 ); roughnessFactor = mix( roughnessFactor, 0.28, gMet ); }");
-      if (!asset && !smooth) fs = fs.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n{ vec3 nf = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) ); if ( dot( normal, nf ) < 0.85 ) normal = nf; nonPerturbedNormal = normal; }");
+      if (!asset && !smooth) fs = fs.replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n{ vec3 nc = cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ); float nl0 = dot( nc, nc ), vl0 = dot( vTriN, vTriN ); vec3 nf = nl0 > 1e-24 ? nc * inversesqrt( nl0 ) : vec3( 0.0, 0.0, 1.0 ); if ( vl0 < 1e-8 || dot( normal, nf ) < 0.85 ) normal = nf; nonPerturbedNormal = normal; }");
       if (tri) fs = fs.replace("#include <map_fragment>", "#include <map_fragment>\n{ vec3 an = abs( vTriN ); vec2 tuv = an.y > 0.62 ? vTriP.xz : ( an.x > an.z ? vec2( vTriP.z, vTriP.y ) : vTriP.xy );\n  diffuseColor.rgb *= texture2D( uTri, tuv * uTriS ).rgb; }");
       if (mod) {
         fs = fs.replace("#include <map_fragment>", `#include <map_fragment>
@@ -327,7 +355,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
             reflectedLight.directDiffuse += diffuseColor.rgb * uWl * E;
             reflectedLight.indirectDiffuse *= 1.0 - uWamb;                       // (반사 구가 찍은 창 빛과 겹치지 않게 — 그 몫을 덜고 자리마다 다시 더함)
           }
-          ${gi ? `{ vec3 gE = uGiSky * vGi0.rgb + uGiSun * vGi0.a + uGiLamp * vGi1.rgb; gE = max( gE, uGiSky * 0.22 + uGiLamp * 0.06 );   /* (2026-12-09: 넓은 벽의 들쭉날쭉한 검은 얼룩 — 꼭짓점 빛이 벽 속에서 구워진 곳) 바닥값 */ reflectedLight.indirectDiffuse = material.diffuseColor * gE; float gl = dot( gE, vec3( 0.3, 0.59, 0.11 ) ) / max( dot( uGiSky, vec3( 0.3, 0.59, 0.11 ) ), 0.02 ); reflectedLight.indirectSpecular *= clamp( 0.12 + gl * 1.6, 0.0, 1.0 ); }` : ""}
+          ${gi ? `{ vec3 gE = uGiSky * vGi0.rgb + uGiSun * vGi0.a + uGiLamp * vGi1.rgb; gE = max( gE, uGiSky * 0.22 + uGiLamp * 0.06 );   gE = mix( vec3( dot( gE, vec3( 0.3, 0.59, 0.11 ) ) ), gE, 0.55 );   /* 구운 빛의 빛깔은 절반만 (C동 4층 천장의 보라 · 파랑 얼룩 — 2026-12-12) */ /* (2026-12-09: 넓은 벽의 들쭉날쭉한 검은 얼룩 — 꼭짓점 빛이 벽 속에서 구워진 곳) 바닥값 */ reflectedLight.indirectDiffuse = material.diffuseColor * gE; float gl = dot( gE, vec3( 0.3, 0.59, 0.11 ) ) / max( dot( uGiSky, vec3( 0.3, 0.59, 0.11 ) ), 0.02 ); reflectedLight.indirectSpecular *= clamp( 0.12 + gl * 1.6, 0.0, 1.0 ); }` : ""}
           // 실내: 반사 구가 있으면 그 방의 빛 그대로 (없으면 하늘 반사를 줄이고 바깥 하늘 · 땅 빛깔(파랑 · 갈색)을 덜고 천장에 바닥 튐)
           reflectedLight.indirectSpecular *= mix( 1.0, mix( 0.45, 1.0, uPbOn ), uInK );
           { vec3 idf = reflectedLight.indirectDiffuse; float il = dot( idf, vec3( 0.299, 0.587, 0.114 ) );
@@ -337,9 +365,11 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
       if (ghost) fs = fs.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n{ float dc = distance( vInW, cameraPosition ); if ( dc < 1.7 && fract( dot( gl_FragCoord.xy, vec2( 0.7548, 0.5698 ) ) ) > smoothstep( 0.9, 1.7, dc ) ) discard; }");
       if (lamp) fs = fs.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uLamp * 0.07;"
         + (pend ? "\ntotalEmissiveRadiance += diffuseColor.rgb * vec3( 1.0, 0.86, 0.7 ) * smoothstep( 0.3, 0.6, dot( diffuseColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ) * ( 1.0 - gMet ) * ( 0.1 + 2.4 * uLamp );" : ""));   // 밤 · 비 오는 날 실내등 (빛을 더하지 않고 — 재질 셰이더가 다시 만들어지지 않게)
+      // 계산이 안 되는 점(방향 0 인 실 같은 조각)이 번짐 · 그늘을 거쳐 검은 네모로 커지던 것 (2026-12-12 — 층 연 B동 화장실 벽 타일) → 여기서 막음
+      fs = fs.replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.rgb = vec3( gl_FragColor.r > 0.0 ? min( gl_FragColor.r, 200.0 ) : 0.0, gl_FragColor.g > 0.0 ? min( gl_FragColor.g, 200.0 ) : 0.0, gl_FragColor.b > 0.0 ? min( gl_FragColor.b, 200.0 ) : 0.0 );");
       sh.fragmentShader = fs;
     };
-    m.customProgramCacheKey = () => `interior9|${fac}|${far ? 1 : 0}|${gi}|${tri ? 1 : 0}|${P ? 1 : 0}|${T ? 1 : 0}|${lamp}|${ghost ? 1 : 0}|${fixture}|${ceil}|${asset}|${pend}|${smooth}`;
+    m.customProgramCacheKey = () => `interior12|${fac}|${far ? 1 : 0}|${gi}|${tri ? 1 : 0}|${P ? 1 : 0}|${T ? 1 : 0}|${lamp}|${ghost ? 1 : 0}|${fixture}|${ceil}|${asset}|${pend}|${smooth}`;
     fogify(m);
   }
   // 천 = 결 광택(sheen) · 마루 = 클리어코트 → MeshPhysicalMaterial 로 바꿔 만듦 (그 밖은 glTF 재질 복제)
@@ -416,13 +446,28 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     }
   }
 
+  // B동 캐노피의 흰 얼룩 (2026-12-12 사용자): 모형의 '속 빈 외피'(흰 미장)가 빨간 캐노피 겉면과 같은 자리에 있어 겉면이 빠진 곳마다 흰색이 비침
+  //   → 빨간 겉면에서 1.4m 안이고 흰 겉면보다 빨간 겉면에 가까운 외피 면은 캐노피 재질로 (꼭짓점 · 구운 빛은 그대로, 실 안쪽은 실내 마감이 따로 덮음)
+  function canopyShell(d, root) {
+    if (d !== "B") return; const L = []; root.updateMatrixWorld(true); root.traverse((o) => { if (o.isMesh) L.push(o); }); const C = 0.35, key = (x, y, z) => (Math.round(x / C) + 512) * 1048576 + (Math.round(y / C) + 512) * 1024 + Math.round(z / C) + 512, v = new THREE.Vector3(), w = new THREE.Vector3(), G = { red: new Map(), white: new Map() };
+    const tri = (o, f) => { const P = o.geometry.attributes.position, I = o.geometry.index, n = (I ? I.count : P.count) / 3; for (let t = 0; t < n; t++) { v.set(0, 0, 0); for (let k = 0; k < 3; k++) v.add(w.fromBufferAttribute(P, I ? I.getX(t * 3 + k) : t * 3 + k)); f(v.multiplyScalar(1 / 3).applyMatrix4(o.matrixWorld), t, I); } };
+    const skin = (re) => L.filter((o) => o.name.split("__")[1] === "skin" && re.test(o.material.name)), red = skin(/^steel_red/), white = skin(/^grc_white/); if (!red.length) return;
+    for (const [k, A] of [["red", red], ["white", white]]) for (const o of A) { const P = o.geometry.attributes.position, I = o.geometry.index, n = (I ? I.count : P.count) / 3, A3 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];   // 겉면 위에 0.2m 마다 점 (큰 평면은 가운데 점 하나로는 멀게 재짐)
+      for (let t = 0; t < n; t++) { for (let j = 0; j < 3; j++) A3[j].fromBufferAttribute(P, I ? I.getX(t * 3 + j) : t * 3 + j).applyMatrix4(o.matrixWorld); if (A3[0].z > 3.4 && A3[1].z > 3.4 && A3[2].z > 3.4) continue; const m = Math.min(40, Math.max(1, Math.ceil(Math.max(A3[0].distanceTo(A3[1]), A3[1].distanceTo(A3[2]), A3[2].distanceTo(A3[0])) / 0.2)));
+        for (let i = 0; i <= m; i++) for (let j = 0; j <= m - i; j++) { const a0 = i / m, b0 = j / m, c0 = 1 - a0 - b0, x = A3[0].x * a0 + A3[1].x * b0 + A3[2].x * c0, y = A3[0].y * a0 + A3[1].y * b0 + A3[2].y * c0, z = A3[0].z * a0 + A3[1].z * b0 + A3[2].z * c0, q = key(x, y, z), a = G[k].get(q); a ? a.push(x, y, z) : G[k].set(q, [x, y, z]); } } }
+    // 가장 가까운 겉면까지 (칸을 바깥으로 넓혀 가며 1.4m 까지)
+    const near = (g, p) => { let b = 1.96; for (let R = 0; R <= 4; R++) { if (b < ((R - 1) * C) ** 2 && R > 1) break; for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) for (let k = -R; k <= R; k++) { if (Math.max(Math.abs(i), Math.abs(j), Math.abs(k)) !== R) continue; const a = g.get(key(p.x + i * C, p.y + j * C, p.z + k * C)); if (a) for (let n = 0; n < a.length; n += 3) { const d = (a[n] - p.x) ** 2 + (a[n + 1] - p.y) ** 2 + (a[n + 2] - p.z) ** 2; if (d < b) b = d; } } } return b; };
+    let moved = 0, cut = 0; for (const o of L) { const fin = /__finish__/.test(o.name); if (!(fin || /__shell__/.test(o.name)) || !/white/.test(o.material.name)) continue; const a = [], b = [];   /* (2026-12-13 새 모형: 겉면이 다 붙어 나와 한 뼘 안의 틈만 — 1.4m 로 두면 옆 흰 바닥까지 톱니로 물들었음, 속 마감은 겉으로 뚫고 나온 조각만) */ tri(o, (p, t, I) => { const r = p.z < 3.0 ? near(G.red, p) : 9 /* 캐노피 · 사무실 상자 쪽만 — 로비(v 3 넘는 곳)까지 하면 유리 너머가 톱니로 물듦 */, T = r < (fin ? 0.004 : p.x < -7.6 && p.y > 2.2 && p.y < 3 && p.z > -1.4 && p.z < 1.8 ? 1.0 /* 사무실 상자 지붕 서쪽 끝 (겉면이 빠진 0.3㎡) */ : 0.04) && r < near(G.white, p) ? b : a; for (let k = 0; k < 3; k++) T.push(I ? I.getX(t * 3 + k) : t * 3 + k); }); if (!b.length) continue; if (fin) { const q = new THREE.BufferGeometry(); for (const k in o.geometry.attributes) q.setAttribute(k, o.geometry.attributes[k]); q.setIndex(a); o.geometry = q; cut += b.length / 3; continue; }
+      const g = new THREE.BufferGeometry(); for (const k in o.geometry.attributes) g.setAttribute(k, o.geometry.attributes[k]); g.setIndex(b); const g0 = g.clone(); g0.setIndex(a); const m = new THREE.Mesh(g, red[0].material.clone()); m.name = o.name.replace(/__shell__.*/, "__shell__steel_red"); m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale); o.parent.add(m); o.geometry = g0; moved += b.length / 3; }
+    root.updateMatrixWorld(true); log(`${d}동 캐노피 속 외피 ${moved}면을 캐노피 재질로 · 뚫고 나온 속 마감 ${cut}면 뺌`);
+  }
   async function load(d) {
     if (st.cache.has(d)) return st.cache.get(d);
     if (st.loading.has(d)) return st.loading.get(d);
     const e = man.dongs[d].interior;
     const job = (async () => {
       const t0 = performance.now();
-      const [meta, root] = await Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(bakedOK(e) ? e.baked : e.glb)]);
+      const [meta, root] = await Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(bakedOK(e) ? e.baked : e.glb)]); canopyShell(d, root);
       const M = placeM(e.place), inv = M.clone().invert();
       const group = new THREE.Group(); group.name = `${d}동 내부`; group.matrixAutoUpdate = false; group.matrix.copy(M);
       const col = [], kinds = {}, mats = [];
@@ -431,8 +476,12 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         const kind = (o.name.split("__")[1] || "objects").replace(/_\d+$/, "");
         if (kind === "cap" || (meta.ride && o.material.name === "ground")) continue;                                          // 층 사이 덮개 = 보기 화면의 층 분해에서만 쓰는 것 — 여기서 그리면 계단 구멍 · 트인 곳을 막음 (2026-12-08 A동 4 → 5층 계단)
         kinds[kind] = (kinds[kind] || 0) + 1;
-        if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+        prepGeo(d, o, kind);
         const sm = smoothK(d, kind); if (sm) smoothNormals(o.geometry);
+        if (d === "B" && /^steel_red/.test(o.material.name) && (kind === "skin" || kind === "shell")) {   // 둥지 캐노피 = 브릿지 캐노피 띠와 같은 재질 (2026-12-13 사용자: 이음매가 티 남 — 내부 모형 쪽 반광 재질이 브릿지 칠과 달랐음)
+          const g = o.geometry, n = g.attributes.position.count, C = new Uint8Array(n * 3), cr = Math.round(SYN_RED.r * 0.8 * 255), cg = Math.round(SYN_RED.g * 0.8 * 255), cb = Math.round(SYN_RED.b * 0.8 * 255); for (let i = 0; i < n; i++) { C[i * 3] = cr; C[i * 3 + 1] = cg; C[i * 3 + 2] = cb; }
+          g.setAttribute("color", new THREE.BufferAttribute(C, 3, true)); g.setAttribute("aKind", new THREE.BufferAttribute(new Uint8Array(n).fill(8), 1)); if (!g.attributes.normal) g.computeVertexNormals();
+          o.material = worldMats().paint; o.castShadow = o.receiveShadow = true; o.userData.kind = kind; o.userData.src = "steel_red"; o.parent.remove(o); o.position.set(0, 0, 0); o.matrixAutoUpdate = false; o.matrix.copy(o.matrixWorld); group.add(o); col.push(o); continue; }
         const m = makeMat(o.material, meta.materials?.[o.material.name]); m.side = THREE.DoubleSide; mats.push(m); o.layers.enable(PROBE_LAYER); m.userData.smooth = sm;
         triplanar(m, meta.materials?.[m.name]);
         if (m.opacity < 1 || m.transparent || kind === "glass") { m.transparent = true; m.depthWrite = false; noEdge(m); }
@@ -446,6 +495,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         if (kind !== "door" && kind !== "frame") col.push(o);                  // (문틀 · 창틀에는 안 부딪힘 — 폭 0.86m 문에서 어깨가 걸렸음, 유리 · 벽이 막아 줌)
       }
       group.updateMatrixWorld(true);
+      if (d === "B") { const A = group.children.filter((o) => o.userData.src === "steel_red"), Bm = []; scene.traverse((o) => { if (o.isMesh && /^L8 paint/.test(o.name)) Bm.push(o); }); const n = weldNormals(A, Bm); if (n) log(`B동 내부 캐노피 ↔ L8 이음매 법선 ${n}점`); }
       const merged = mergeFurniture(group);
       const lamps = findLamps(meta, meshes.filter((o) => o.material.name === "light"), e.place.z0);
       const wins = findWindows(meta, meshes.filter((o) => o.material.name === "glass"));
@@ -781,7 +831,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         const e = man.dongs[d].interior, [meta, glb] = await pre.get(d);
         const M = placeM(e.place), inv = M.clone().invert(), by = new Map(); glb.updateMatrixWorld(true);
         glb.traverse((o) => { if (!o.isMesh) return; const kind = (o.name.split("__")[1] || "objects").replace(/_\d+$/, ""); if (!FAR_KINDS.has(kind) || o.material.name?.startsWith("ph_") || o.material.name === "light") return;
-          const k = kind === "glass" || o.material.name === "glass" ? "glass" : o.material.name; (by.get(k) || by.set(k, []).get(k)).push(o); });
+          const k = kind === "glass" || o.material.name === "glass" ? "glass" : o.material.name; prepGeo(d, o, kind); (by.get(k) || by.set(k, []).get(k)).push(o); });
         const G = new THREE.Group(); G.name = `${d}동 겉면`; G.matrixAutoUpdate = false; G.matrix.copy(M);
         const v = new THREE.Vector3(), nm = new THREE.Matrix3();
         for (const [k, list] of by) {
@@ -805,7 +855,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
   // ── 층층이 여는 모형 (dongopen.js): 층 × 재질마다 합친 메시 · 층마다 묶음 하나, 재질이 uOpenK 만큼 층 바닥 + 1.35 m 위를 버림 (세계의 빛 · 그림자 그대로) ──
   async function buildOpen(d) {
     const e = man.dongs[d]?.interior; if (!e) return null;
-    const t0 = performance.now(), [meta, glb] = await Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(e.glb)]);
+    const t0 = performance.now(), [meta, glb] = await Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(e.glb)]); canopyShell(d, glb);
     const LV = meta.levels || []; if (LV.length < 2 || meta.ride) { glb.traverse((o) => o.geometry?.dispose()); return null; }
     const CUT = 1.35, K = { value: 0 }, M = placeM(e.place), inv = M.clone().invert(), G = new THREE.Group(); G.name = `${d}동 층 열기`; G.matrixAutoUpdate = false; G.matrix.copy(M); glb.updateMatrixWorld(true);
     const mats = new Map(), by = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), B = new THREE.Box3();
@@ -814,7 +864,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         sh.fragmentShader = "varying float vOpen;\n" + sh.fragmentShader.replace(frag, "if ( vOpen < 0.0 ) discard;\n" + frag); if (lit) { sh.uniforms.uOpenLamp = U.uLamp; sh.fragmentShader = "uniform float uOpenLamp; uniform float uOpenK;\n" + sh.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb * ( vec3( 0.84, 0.93, 1.06 ) * ( 0.17 + 0.15 * max( 0.0, dot( normal, normalize( vec3( 0.35, 0.8, 0.45 ) ) ) ) ) * uOpenLamp + 0.16 * ( 1.0 - uOpenLamp ) ) * uOpenK;\n#include <opaque_fragment>"); } }; m.customProgramCacheKey = () => (key ? key.call(m) : "") + "|open"; return m; };
     const depth = cutIt(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), "#include <clipping_planes_fragment>");
     glb.traverse((o) => { if (!o.isMesh) return; const q = o.name.split("__"), kind = (q[1] || "objects").replace(/_\d+$/, ""), n = /^L(\d+)$/.exec(q[0]); if (kind === "cap" || o.material.name === "light") return;
-      const lv = n && LV.some((l) => l.i === +n[1]) ? +n[1] : LV[LV.length - 1].i, k = lv + "|" + o.material.name + (kind === "glass" ? "|g" : "") + (smoothK(d, kind) ? "|s" : ""); if (smoothK(d, kind)) smoothNormals(o.geometry); (by.get(k) || by.set(k, []).get(k)).push(o); });
+      const lv = n && LV.some((l) => l.i === +n[1]) ? +n[1] : LV[LV.length - 1].i, k = lv + "|" + o.material.name + (kind === "glass" ? "|g" : "") + (smoothK(d, kind) ? "|s" : ""); prepGeo(d, o, kind); if (smoothK(d, kind)) smoothNormals(o.geometry); (by.get(k) || by.set(k, []).get(k)).push(o); });
     const levels = LV.map((l) => { const g = new THREE.Group(); g.name = `L${l.i}`; G.add(g); return { i: l.i, fl: l.fl, name: l.name, g }; });
     let cnt = 0, tris = 0, tf = performance.now();
     for (const [k, list] of by) {
@@ -844,7 +894,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     const center = new THREE.Vector3((q.min.x + q.max.x) / 2, (lo.y + hi.y) / 2, (q.min.z + q.max.z) / 2).applyMatrix4(M);
     log(`${d}동 층 열기 모형 — 메시 ${cnt} · 재질 ${mats.size} · 삼각형 ${Math.round(tris / 1e3)}천 · ${Math.round(performance.now() - t0)}ms`);
     return { group: G, levels, K, caps: capSet, corners: cs, box, center, top: box.max.y, base: e.place.z0 + LV[0].fl, lvH: LV[LV.length - 1].fl - LV[0].fl, radius: Math.hypot(q.max.x - q.min.x, q.max.z - q.min.z) / 2,
-      shell(on) { if (!st.cache.get(d)?.on) showFar(d, on); if (on) { U.uNoVeg1.value.set(1, 1, -1, -1); U.uNoTerrY.value = 1e9; } else { const a = THREE.MathUtils.degToRad(e.place.deg); U.uNoVeg0.value.set(e.place.ox, -e.place.oy, Math.cos(a), Math.sin(a)); U.uNoVeg1.value.set(q.min.x, q.min.z, q.max.x, q.max.z); U.uNoTerrY.value = e.place.z0 + Math.min(0, ...LV.map((l) => l.fl)) - 0.06; } },
+      shell(on) { if (!st.cache.get(d)?.on) showFar(d, on); if (on) { U.uNoVeg1.value.set(1, 1, -1, -1); U.uNoTerrY.value = 1e9; } else { floorMask(d, e, meta); } },
       dispose() { scene.remove(G); G.traverse((o) => o.geometry?.dispose()); /* 재질은 안 지움 — 지우면 셰이더까지 사라져 다음 동에서 다시 만드느라 끊김 */ (st.keepM ||= []).push(...mats.values(), depth); } };
   }
   async function enter(d) {
@@ -864,11 +914,23 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     D.doorOpen = -1; D.on = true; const __pp = player.state.pos, __cur = st.active && st.cache.get(st.active); const __pin = st.pin && st.pin !== d && st.cache.get(st.pin); const __take = st.pin === d || (!__pin && (!__cur?.on || !__cur.box || (D.box && D.box.distanceToPoint(__pp) <= __cur.box.distanceToPoint(__pp)))); if (__take) activate(d, D);
     return D;
   }
+  // 실 둘레 그림 (2026-12-12 사용자: B동 캐노피 밑 · 옆 마당의 땅이 없어짐 — 예전엔 건물 상자 안에서 1층 바닥보다 높은 땅을 통째로 안 그렸음):
+  //   실 윤곽 + 0.7m 까지는 그 층 바닥 바로 아래로, 3.4m 밖에서 원래 땅으로 — 지형 셰이더가 꼭짓점을 낮추므로 구멍이 안 생김
+  const MK = new Map();
+  function floorMask(d, e, meta) {
+    if (meta.ride || !(meta.rooms || []).length) { U.uNoVeg1.value.set(1, 1, -1, -1); U.uNoTerrY.value = 1e9; return; }
+    let k = MK.get(d); if (!k) {
+      const LV = (meta.levels || []).slice().sort((a, b) => a.fl - b.fl), rooms = (meta.rooms || []).filter((r) => r.ring?.length > 2 && !r.outdoor), b = new THREE.Box2(); for (const r of rooms) for (const p of r.ring) b.expandByPoint(new THREE.Vector2(p[0], p[1])); b.expandByScalar(3.6);
+      const sc = Math.min(8, 640 / Math.max(b.max.x - b.min.x, b.max.y - b.min.y)), w = Math.ceil((b.max.x - b.min.x) * sc), h = Math.ceil((b.max.y - b.min.y) * sc), F = new Float32Array(w * h * 2), c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d", { willReadFrequently: true });
+      for (const l of LV) { const L = rooms.filter((r) => r.level === l.i); if (!L.length) continue; g.globalCompositeOperation = "source-over"; g.fillStyle = "#000"; g.fillRect(0, 0, w, h); g.lineJoin = "round"; const path = (r) => { g.beginPath(); r.ring.forEach((p, i) => g[i ? "lineTo" : "moveTo"]((p[0] - b.min.x) * sc, (p[1] - b.min.y) * sc)); g.closePath(); };
+        for (let i = 0; i <= 14; i++) { const m = 3.4 - (3.4 - 0.7) * i / 14, q = i / 14, v = Math.round(255 * q * q * (3 - 2 * q)); g.strokeStyle = g.fillStyle = `rgb(${v},${v},${v})`; g.lineWidth = m * 2 * sc; for (const r of L) { path(r); g.stroke(); } } g.fillStyle = "#fff"; for (const r of L) { path(r); g.fill(); }
+        const px = g.getImageData(0, 0, w, h).data, y = e.place.z0 + l.fl - 0.06; for (let i = 0; i < w * h; i++) { const v = px[i * 4] / 255; if (v > F[i * 2] + 0.004) { F[i * 2] = v; F[i * 2 + 1] = y; } } }
+      const t = new THREE.DataTexture(F, w, h, THREE.RGFormat, THREE.FloatType); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; k = { t, b }; MK.set(d, k); }
+    const a = THREE.MathUtils.degToRad(e.place.deg); U.tNoM.value = k.t; U.uNoVeg0.value.set(e.place.ox, -e.place.oy, Math.cos(a), Math.sin(a)); U.uNoVeg1.value.set(k.b.min.x, k.b.min.y, k.b.max.x, k.b.max.y); U.uNoTerrY.value = e.place.z0;
+  }
   function activate(d, D) {
     st.active = d;
-    { const a = THREE.MathUtils.degToRad(D.e.place.deg), b = D.meta.bounds || [[0, 0, 0], [0, 0, 0]];   // 그 건물 안에는 풀이 안 남 (건물 축 상자)
-      U.uNoVeg0.value.set(D.e.place.ox, -D.e.place.oy, Math.cos(a), Math.sin(a)); U.uNoVeg1.value.set(b[0][0] + 0.2, b[0][2] + 0.2, b[1][0] - 0.2, b[1][2] - 0.2);
-      U.uNoTerrY.value = D.meta.ride ? 1e9 : D.e.place.z0 + Math.min(0, ...(D.meta.levels || []).map((l) => l.fl)) - 0.06; }
+    floorMask(d, D.e, D.meta);
   }
   function leave(d) {
     const D = st.cache.get(d); if (!D || !D.on) return;

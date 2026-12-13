@@ -492,8 +492,9 @@ export function createStory({ data, base, hooks }) {
   if (film) {
     S.film = true; root.style.visibility = "hidden";
     playFilm({ film, url, ready: () => S.ready, loadText: () => (loadFrac < 1 ? loadMsg : ""),
-      onLive: (on) => { root.classList.toggle("live", on); hooks.film?.(on); } })
-      .then(() => { S.film = false; root.style.visibility = ""; if (S.active) go(0); });
+      onLive: (on) => { root.classList.toggle("live", on); hooks.film?.(on); },
+      onClosing: () => { if (S.filmShown) return; S.filmShown = true; root.style.visibility = ""; if (S.active) go(0); } })
+      .then(() => { S.film = false; root.style.visibility = ""; if (S.active && !S.filmShown) go(0); });
   } else splash();
   setLoad(0, "");
   return {

@@ -140,22 +140,22 @@
   body.walk #card, body.ride #card { bottom: max(184px, 17vh); } #lockhint { top: 9% !important; }
   body.inplat #card, body.indong #card { opacity: 0 !important; } #fps, #bw-btn, #shot-btn, #set-btn, #vid-btn { transition: opacity .4s; } body.fl-open :is(#fps, #bw-btn, #shot-btn, #set-btn, #vid-btn) { opacity: 0; pointer-events: none; } body.fl-open #card { opacity: 0 !important; transition: opacity .6s; }   /* 층 이름과 겹치지 않게 */
     #flyCap { position: fixed; left: 48px; bottom: max(15vh, 136px); z-index: 20; color: #fff; opacity: 0; transform: translateY(8px); transition: opacity .6s, transform .6s; text-shadow: 0 1px 16px rgba(0,0,0,.6); pointer-events: none; max-width: 46vw; }
-    #flyCap.on { opacity: 1; transform: none; } #flyCap b { display: block; font-size: 25px; font-weight: 700; letter-spacing: -.02em; border-left: 3px solid #d8443c; padding-left: 14px; } #flyCap span { display: block; margin-top: 6px; padding-left: 17px; font-size: 15px; opacity: .88; }
+    #flyCap.on { opacity: 1; transform: none; } #flyCap b { display: block; font-size: clamp(22px, 2.75vh, 42px); font-weight: 700; letter-spacing: -.02em; border-left: 3px solid #d8443c; padding-left: 14px; } #flyCap span { display: block; margin-top: 6px; padding-left: 17px; font-size: clamp(14px, 1.65vh, 25px); opacity: .88; }
   </style>
-  <link rel="stylesheet" href="m/mobile.css?v=e3bb48da2985">
+  <link rel="stylesheet" href="m/mobile.css?v=d9f86e1caea1">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Makes">
   <link rel="manifest" href="m/manifest.json">
   <link rel="apple-touch-icon" href="m/icon-180.png">
-  <script>window.__MVER = "e3bb48da2985";</script>
+  <script>window.__MVER = "d9f86e1caea1";</script>
 </head>
 <body>
   <div id="view"></div>
   <div id="load"><h1>Makes</h1><div class="bar"><i></i></div><div class="msg">준비 중…</div></div>
   <div id="brand" class="hud opt"></div>
-  <div id="houseBox" class="hud opt">플랫폼 <select id="houseSel" title="확정 주거동 34 — 보이는 모양만 바뀜 (브릿지 · 걸림 검사 그대로)"></select></div>
+  <div id="houseBox" class="hud opt">플랫폼 <select id="houseSel" title="플랫폼 모양 고르기"></select></div>
   <div id="title" class="hud"><h1></h1><h2></h2><p></p></div>
   <div id="card" class="hud"></div>
   <div id="route" class="hud opt"><div class="rail"></div><div class="done"></div></div>
@@ -193,7 +193,7 @@
       <button class="hang main" data-m="ride">
         <svg class="gl" viewBox="0 0 64 40" aria-hidden="true"><path class="rl" d="M3 7h58"/><path d="M24 7v9M40 7v9"/><rect x="17" y="16" width="30" height="15" rx="1.5"/><path d="M32 16v15M17 23.5h30"/><path class="dash" d="M51 23.5h10"/></svg>
         <span class="nm"><b>Synapse</b><em>플랫폼 타기</em></span>
-        <span class="ds">플랫폼을 골라 차고지에서 출발해요. 동에 닿으면 도킹 브릿지를 건너 그 안으로 들어가요.</span>
+        <span class="ds">플랫폼을 골라 타고 브릿지를 따라가요. 안을 걸어 다니다 승강기로 브릿지에 올라 내릴 수 있어요.</span>
       </button>
       <button class="hang" data-m="walk">
         <svg class="gl" viewBox="0 0 64 40" aria-hidden="true"><path class="dots" d="M5 35C18 35 20 17 34 18S52 9 57 7"/><circle class="me" cx="57.5" cy="7" r="3"/></svg>
@@ -201,12 +201,6 @@
         <span class="ds">차고지 앞에서 시작해 마을과 브릿지를 직접 걸어요. 다닌 길은 나만의 지도가 돼요.</span>
       </button>
     </div>
-    <a class="hq" href="real/">
-      <span><b>360 실사로 보기</b><em>발표 화면 그대로의 화질 · 360° 장면과 여정 영상</em></span>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-    </a>
-    <style>#mhome .hq { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 56px; margin-top: 16px; padding: 10px 18px; border-radius: 3px; background: #f2efe8; color: #0e1a22; text-decoration: none; }
-      #mhome .hq b { font-size: 16px; margin-right: 12px; } #mhome .hq em { font-style: normal; font-size: 13px; opacity: .75; } #mhome .hq svg { flex: none; width: 22px; height: 22px; fill: none; stroke: #ef6060; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; } #mhome .hq:active { background: #fff; }</style>
     <footer class="mf">
       <p class="mb"></p>
       <details class="cred"><summary>자료 출처</summary>
@@ -219,7 +213,7 @@
   <div id="mplat" class="mpage">
     <header class="ph">
       <button class="back">돌아가기</button>
-      <div class="pt"><h2>Synapse</h2><p class="q">어떤 플랫폼을 탈까요?</p><p>번호는 내부 모형 페이지의 주거동 번호와 같아요. 고르면 차고지에서 출발해요.</p></div>
+      <div class="pt"><h2>Synapse</h2><p class="q">어떤 플랫폼을 탈까요?</p><p>번호는 내부 모형 페이지의 플랫폼 번호와 같아요. 고르면 차고지에서 출발해요.</p></div>
     </header>
     <div class="strip">
       <div class="rail" aria-hidden="true"></div>
@@ -248,8 +242,8 @@
     <button class="keep">세로로 계속 보기</button>
   </div>
 
-  <script src="m/dmap.js?v=e3bb48da2985"></script>
-  <script src="m/shim.js?v=e3bb48da2985"></script>
-  <script type="module" src="m/app.js?v=e3bb48da2985"></script>
+  <script src="m/dmap.js?v=d9f86e1caea1"></script>
+  <script src="m/shim.js?v=d9f86e1caea1"></script>
+  <script type="module" src="m/app.js?v=d9f86e1caea1"></script>
 </body>
 </html>

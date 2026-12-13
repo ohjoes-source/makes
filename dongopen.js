@@ -69,7 +69,9 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
       if (S.p > 0.02) { camera.getWorldDirection(dir); hz[0] = 0.5 * ss(S.p); hz[1] = v.copy(M.center).sub(camera.position).dot(dir) + M.radius; hz[2] = 2; hz[3] = 90; post.opts.cutHaze = hz; post.opts.cutDir = dir; post.opts.cutHazeCol = fog; } else if (post.opts.cutHaze === hz) post.opts.cutHaze = null;
       // 층 이름 = 그 층 네 모서리 중 화면에서 가장 오른쪽
       const a = ss((S.p - 0.55) / 0.35);
-      const pos = tags.map((q) => { let bx = -1e9, by = 0, vis = true; for (const c of M.corners) { v.set(c[0], q.L.fl + 0.9 + q.L.g.position.y, c[1]).applyMatrix4(M.group.matrix).project(camera); if (v.z > 1) vis = false; const x = (v.x * 0.5 + 0.5) * W; if (x > bx) { bx = x; by = (0.5 - v.y * 0.5) * H; } } return { bx, by, vis }; });
+      // 빠르게 도는 동(발표.json open_spin — D동): 이름표는 도는 반지름 바깥의 정해진 자리 (모서리를 따라가면 건물 위로 들어왔다 나갔다 함)
+      const spin = !!tour.stopNow()?.open_spin, rgt = spin ? new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0) : null;
+      const pos = tags.map((q) => { if (spin) { v.copy(M.center); v.y = M.base - M.levels[0].fl + q.L.fl + 0.9 + q.L.g.position.y; v.addScaledVector(rgt, M.radius * 0.98).project(camera); return { bx: (v.x * 0.5 + 0.5) * W, by: (0.5 - v.y * 0.5) * H, vis: v.z <= 1 }; } let bx = -1e9, by = 0, vis = true; for (const c of M.corners) { v.set(c[0], q.L.fl + 0.9 + q.L.g.position.y, c[1]).applyMatrix4(M.group.matrix).project(camera); if (v.z > 1) vis = false; const x = (v.x * 0.5 + 0.5) * W; if (x > bx) { bx = x; by = (0.5 - v.y * 0.5) * H; } } return { bx, by, vis }; });
       // 아래층 이름표가 늘 아래 — 화면 아래 한도(0.635H)에 눌려도 층 순서대로 한 줄씩 띄움 (2층 강조 때 1층 이름표가 2층 위로 올라가던 것)
       const ord = tags.map((q, i) => i).sort((i, j) => tags[i].L.fl - tags[j].L.fl), gap = Math.max(22, H * 0.034); let lim = H * 0.635;
       for (const i of ord) { pos[i].by = Math.min(pos[i].by, lim); lim = pos[i].by - gap; }
@@ -83,6 +85,7 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
     // 층을 아래부터 차례로 밝힘 — 끝나는 데 걸리는 초를 돌려줌 (열려 있지 않으면 null)
     highlight() { const M = cache.get(S.d); if (!M || !S.open || S.p < 0.95) return null; S.hl = { t: 0 }; return M.levels.length * HL_STEP; },
     get highlighting() { return !!S.hl; },
+    hlIndex() { const M = cache.get(S.d); return S.hl && M ? Math.min(M.levels.length - 1, Math.floor(S.hl.t / HL_STEP)) : -1; },     // 지금 밝히는 층 (왼쪽 도면이 같은 층을 보임)
     hit(e) { const M = cache.get(S.d); if (!M) return false; m2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); v.set(m2.x, m2.y, 0.5).unproject(camera).sub(camera.position).normalize(); ray.set(camera.position, v); const b = M.box.clone(); b.max.y += tour.state.lift || 0; return ray.intersectsBox(b); },
   };
   return api;
