@@ -257,7 +257,13 @@ h1 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; }
   #mlinks a small { display: none !important; }
   #mlinks a b { font-size: 13px !important; }
   .mland-btn { display: grid !important; }
+  body.mland-side #mlinks { right: calc(264px + env(safe-area-inset-right) + 10px); }   /* 실 목록이 열리면 그 왼쪽으로 (층 · 용도 단추와 겹쳤음, 2026-12-13) */
+  #side #credit { display: none !important; }                                          /* 출처는 왼쪽 판 맨 아래 '모델 출처'로 접어 둠 */
+  #mcred { display: block !important; margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11px; color: var(--mute); }
+  #mcred summary { cursor: pointer; list-style: none; font-weight: 600; } #mcred summary::-webkit-details-marker { display: none; }
+  #mcred p { margin: 6px 0 0; line-height: 1.5; }
 }
+#mcred { display: none; }
 
 .mland-btn { display: none; position: fixed; z-index: 33; place-items: center; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid rgba(29, 42, 45, .1);
   font: 600 12.5px/1 system-ui, sans-serif; background: #fff; color: #1d2a2d; box-shadow: 0 2px 10px rgba(0, 0, 0, .12); transition: left .24s cubic-bezier(.2, .7, .2, 1); }
@@ -268,18 +274,16 @@ body.mland-hide #mlandPanel { left: max(10px, env(safe-area-inset-left)); top: m
   padding: 0 14px; border-radius: 17px; border-left: 1px solid rgba(29, 42, 45, .1); background: #fff; font-size: 12.5px; }
 #mlandSide { right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); height: 34px; border-radius: 17px; padding: 0 14px; }
 
-/* 세로로 들어오면 처음에 — 가로로 돌리기 안내 */
-#mrot { position: fixed; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; word-break: keep-all; z-index: 60; display: none; place-items: center; padding: 28px; background: rgba(13, 20, 22, .9); color: #f4f1ea;
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); text-align: center; font-family: system-ui, sans-serif; }
-#mrot.on { display: grid; }
-#mrot .box { max-width: min(300px, calc(100% - 8px)); }
-#mrot svg { width: 92px; height: 92px; margin: 0 auto 18px; display: block; }
-#mrot .ph { transform-origin: 46px 46px; animation: mrot 2.4s cubic-bezier(.6, 0, .2, 1) infinite; }
-@keyframes mrot { 0%, 25% { transform: rotate(0); } 55%, 100% { transform: rotate(-90deg); } }
-@media (prefers-reduced-motion: reduce) { #mrot .ph { animation: none; transform: rotate(-90deg); } }
-#mrot h2 { font-size: 19px; font-weight: 700; margin: 0 0 8px; letter-spacing: -.01em; }
-#mrot p { font-size: 14px; line-height: 1.55; margin: 0 0 22px; opacity: .78; }
-#mrot button { height: 40px; padding: 0 18px; border-radius: 20px; border: 1px solid rgba(244, 241, 234, .35); background: transparent; color: #f4f1ea; font: inherit; font-size: 14px; }
+/* 휴대폰 세로 = 지원 안 함 — 휴대폰판(플랫폼 타기 · 걸어서 체험)과 같은 안내 (2026-12-13 사용자) */
+#mrot { position: fixed; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; z-index: 90; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: #0e1a22; color: #f2efe8; text-align: center; padding: 24px; word-break: keep-all; font-family: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+#mrot svg .ph { fill: none; stroke: #f2efe8; stroke-width: 3; transform-origin: 60px 60px; animation: mrot 2.4s ease-in-out infinite; }
+#mrot svg circle { fill: #ef6060; }
+#mrot p { font-family: "Hahmlet", "IBM Plex Sans KR", "Apple SD Gothic Neo", serif; font-size: 21px; margin: 0; }
+#mrot small { font-size: 13px; opacity: .62; }
+@keyframes mrot { 0%, 25% { transform: rotate(0deg); } 55%, 100% { transform: rotate(-90deg); } }
+@media (prefers-reduced-motion: reduce) { #mrot svg .ph { animation: none; transform: rotate(-90deg); } }
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 600px) { #mrot { display: flex; } html, body { overflow: hidden; } }
 
 /* 실 안 걷기 — 손가락용 조이스틱 (방향키 · WASD 를 대신 눌러 줌) */
 #mjoy { position: fixed; z-index: 40; left: calc(max(18px, env(safe-area-inset-left)) + 6px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 6px);
@@ -298,13 +302,10 @@ body.mwalk #mlandPanel { display: none !important; }   /* 걷는 동안 메뉴 �
 <button class="mland-btn" id="mlandPanel" type="button" aria-expanded="true" aria-label="메뉴 접기">‹</button>
 <button class="mland-btn" id="mlandSide" type="button" aria-expanded="false">실 목록</button>
 <div id="mjoy" aria-hidden="true"><b class="u">앞</b><b class="d">뒤</b><b class="l">왼</b><b class="r">오</b><i></i></div>
-<div id="mrot" role="dialog" aria-modal="true" aria-labelledby="mrotT">
-  <div class="box">
-    <svg viewBox="0 0 92 92" aria-hidden="true"><g class="ph"><rect x="30" y="14" width="32" height="64" rx="6" fill="none" stroke="#f4f1ea" stroke-width="3"/><rect x="41" y="70" width="10" height="2.5" rx="1.2" fill="#f4f1ea"/></g><path d="M86 30A40 40 0 0 0 58 7" fill="none" stroke="#ef6060" stroke-width="3" stroke-linecap="round"/><path d="M64 2l-7 5 6 6" fill="none" stroke="#ef6060" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <h2 id="mrotT">가로로 돌려서 보세요</h2>
-    <p>휴대폰을 옆으로 눕히면 모형이 화면 가득 보이고, 메뉴는 왼쪽에 모여요.</p>
-    <button type="button" id="mrotX">세로로 볼게요</button>
-  </div>
+<div id="mrot" role="dialog" aria-modal="true" aria-label="가로로 돌려 주세요">
+  <svg viewBox="0 0 120 120" width="96" height="96" aria-hidden="true"><rect class="ph" x="38" y="22" width="44" height="76" rx="7"/><circle cx="60" cy="90" r="2.6"/></svg>
+  <p>휴대폰을 가로로 돌려 주세요</p>
+  <small>Station 은 가로 화면에서 볼 수 있어요</small>
 </div>
 <script>
 (() => { const run = () => {   // 이 덩어리는 페이지 머리 쪽에 들어가므로 본문(header · walkBar · tSun)이 다 읽힌 뒤에 돎
@@ -316,16 +317,16 @@ body.mwalk #mlandPanel { display: none !important; }   /* 걷는 동안 메뉴 �
   on(land, kick); kick();
   // 햇빛을 켜 둔 채 열렸으면 끔 (단추를 뺐으므로)
   const sun = document.getElementById("tSun"); if (sun?.checked) { sun.checked = false; sun.dispatchEvent(new Event("change", { bubbles: true })); }
-  // 세로 안내 — 휴대폰(손가락)으로 세로일 때 처음 한 번, 눕히면 저절로 닫힘
+  // 세로 안내 — 휴대폰 세로면 늘 (닫기 없음). 누르면 전체 화면 + 가로 고정을 시도 (안드로이드 크롬)
   const r = document.getElementById("mrot"), port = matchMedia("(orientation: portrait) and (pointer: coarse) and (max-width: 600px)");
-  let seen = false; try { seen = !!sessionStorage.getItem("m-rot"); } catch {}
-  const close = () => { r.classList.remove("on"); try { sessionStorage.setItem("m-rot", "1"); } catch {} };
-  const fit = () => { const v = window.visualViewport; if (!v || !r.classList.contains("on")) return;   // 페이지가 화면보다 넓어도 보이는 화면에 맞춤
+  const fit = () => { const v = window.visualViewport; if (!v || !port.matches) return;   // 페이지가 화면보다 넓어도 보이는 화면에 맞춤
     Object.assign(r.style, { left: v.offsetLeft + "px", top: v.offsetTop + "px", width: v.width + "px", height: v.height + "px" }); };
-  if (port.matches && !seen) { r.classList.add("on"); fit(); }
-  window.visualViewport?.addEventListener("resize", fit); window.visualViewport?.addEventListener("scroll", fit);
-  document.getElementById("mrotX").addEventListener("click", close);
-  on(port, () => { if (!port.matches && r.classList.contains("on")) close(); });
+  fit(); window.visualViewport?.addEventListener("resize", fit); window.visualViewport?.addEventListener("scroll", fit); on(port, fit);
+  r.addEventListener("click", () => { const de = document.documentElement; if (document.fullscreenElement || !de.requestFullscreen) return;
+    de.requestFullscreen({ navigationUI: "hide" }).then(() => screen.orientation?.lock?.("landscape")).catch(() => {}); });
+  // 출처 = 왼쪽 판 맨 아래 접힌 줄 (CC-BY 저작자 표기는 남김)
+  const cr = document.getElementById("credit"), Hd = document.querySelector("header");
+  if (cr && Hd && !document.getElementById("mcred")) { const d = document.createElement("details"); d.id = "mcred"; d.innerHTML = "<summary>모델 출처</summary>"; const q = document.createElement("p"); q.textContent = cr.textContent; d.append(q); Hd.append(d); }
 
   // 메뉴 손잡이를 판의 실제 오른쪽 끝에 (글자 크기 · 노치에 따라 판 폭이 달라도)
   const H = document.querySelector("header");
