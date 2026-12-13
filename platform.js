@@ -11,13 +11,22 @@ const GIU = { uGiSky: { value: new THREE.Color() }, uGiLamp: { value: new THREE.
 const LOW = -7.48, TOP = 1.5, RISE = 9.0;                                   // 승강기: 아래 −7.5 ↔ 위 1.5
 export function createPlatform({ house, urls, sound, log = () => {} }) {
   const types = Object.keys(urls || {}), cache = {}; let cur = null, gi = null;
-  const giArch = () => (gi ||= archMaterial("house", GIU));
+  // 근평면 단면(E → F 투어)에서 잘린 속이 반짝이던 것 (2026-12-13 사용자): 바닥판 속의 겹친 면끼리 깊이가 같아 깜빡임 → 잘린 속(뒷면)을 4 cm 앞으로 당겨 그림 (플랫폼 재질에만 — 다른 건물은 그대로)
+  const CUT_DEPTH = `{ float fd = gl_FragCoord.z;
+      if ( uCutFill > 0.0 && ! gl_FrontFacing && distance( vWP, uCutAt.xyz ) < uCutAt.w ) { float nd = fd * 2.0 - 1.0, z = - projectionMatrix[3][2] / ( nd + projectionMatrix[2][2] ) + 0.04; fd = ( ( projectionMatrix[2][2] * z + projectionMatrix[3][2] ) / ( - z ) ) * 0.5 + 0.5; }
+      gl_FragDepth = fd; }`;
+  const giArch = () => { if (gi) return gi; gi = archMaterial("house", GIU); const ob = gi.onBeforeCompile, ok = gi.customProgramCacheKey;
+    gi.onBeforeCompile = (sh, r) => { ob.call(gi, sh, r); sh.fragmentShader = "uniform mat4 projectionMatrix;\n" + sh.fragmentShader.replace(/\}\s*$/, CUT_DEPTH + "\n}"); };
+    gi.customProgramCacheKey = () => ok() + "-cd"; return gi; };
+  const CUT_FILL = "if ( uCutFill > 0.0 && ! gl_FrontFacing ) gl_FragColor.rgb = mix( gl_FragColor.rgb, uCutCol, uCutFill );";   // 가구 · 승강기 칸도 잘린 속을 칠함
   const giStd = (o) => { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = (sh) => { shareUniforms(sh); Object.assign(sh.uniforms, GIU);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 _gi0; attribute vec4 _gi1; varying vec4 vGi0; varying vec4 vGi1;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGi0 = _gi0 * _gi0 * 2.0; vGi1 = _gi1 * _gi1 * 2.0;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vGi0; varying vec4 vGi1; uniform vec3 uGiSky, uGiLamp;").replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" + GI_FRAG); };
-    m.customProgramCacheKey = () => "plat-std" + (o.map ? 1 : 0); return m; };
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec4 vGi0; varying vec4 vGi1; uniform vec3 uGiSky, uGiLamp;").replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" + GI_FRAG)
+        .replace("#include <common>", "#include <common>\nuniform float uCutFill; uniform vec3 uCutCol;").replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + CUT_FILL); };
+    m.customProgramCacheKey = () => "plat-std2" + (o.map ? 1 : 0); return m; };
   const steel = new THREE.MeshStandardMaterial({ color: 0x9a9da1, roughness: 0.34, metalness: 0.85 }), dark = new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.5, metalness: 0.4 }), led = new THREE.MeshBasicMaterial({ color: 0xff9a5c }), white = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.42, 1.28) }), dglass = new THREE.MeshStandardMaterial({ color: 0x0d1316, roughness: 0.08, metalness: 0.2 });
   const cabMat = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.5, metalness: 0.25, emissive: 0x6f675a, emissiveIntensity: 0.55 });
+  cabMat.onBeforeCompile = (sh) => { shareUniforms(sh); sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform float uCutFill; uniform vec3 uCutCol;").replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + CUT_FILL); }; cabMat.customProgramCacheKey = () => "plat-cab";
   const box = (w, h, d, x, y, z, m, par) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; par.add(o); return o; };
   // ── 문 (승강장 문 두 층 · 승강기 칸 문 · 계단실 문) ──
   const doors = new THREE.Group(); doors.name = "플랫폼 문"; const leaf = { low: [], top: [], cab: [] };

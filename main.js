@@ -92,8 +92,8 @@ if (["msaa", "none"].includes(new URLSearchParams((window.__MQ ?? location.searc
 
 const QUALITY = {
   // MSAA 는 TAA 와 함께라 2 로 (4 → 2: 1080p 에서 GPU 1ms 덜, 2026-11-26 FPS 점검)
-  high: { name: "높음", maxScale: Math.min(1.25, devicePixelRatio || 1), shadow: 4096, samples: 2, bloom: 0.055, ao: 0.85 },
-  mid: { name: "보통", maxScale: 0.9, shadow: 2048, samples: 2, bloom: 0.05, ao: 0.8 },
+  high: { name: "높음", maxScale: Math.min(window.__MOBILE ? 1.6 : 1.25, devicePixelRatio || 1), shadow: 4096, samples: 2, bloom: 0.055, ao: 0.85 },
+  mid: { name: "보통", maxScale: window.__MOBILE ? 1.2 : 0.9, shadow: 2048, samples: window.__MOBILE ? 0 : 2, bloom: 0.05, ao: 0.8 },
   low: { name: "낮음", maxScale: window.__MOBILE ? 1 : 0.7, shadow: 2048, samples: 0, bloom: 0.045, ao: 0, refl: false },
 };
 let quality = QUALITY[Q.get("q")] ? Q.get("q") : "high";
@@ -101,8 +101,8 @@ let scale = QUALITY[quality].maxScale;
 let fps = null, cpuMs = 0;
 // 화소 예산 (2026-12-03 FPS 점검 — 3440×1440 모니터에서 한 장 15ms): 안쪽 렌더 화소 수를 PX_BUDGET 까지만 (그 위는 TAA · 선명도로 키워 보여 줌).
 //   1920×1080 · 2560×1440 은 거의 그대로(100% · 95%), 3440×1440 = 82%, 4K = 63%. 주소 ?px=<백만 화소> (0 = 제한 없음).
-const PX_BUDGET = Q.get("px") != null ? +Q.get("px") * 1e6 : 2.9e6;
-const pxCap = () => { const a = view.clientWidth * view.clientHeight; return PX_BUDGET > 0 && a > 0 ? Math.sqrt(PX_BUDGET / a) : 9; };
+const PX_BUDGET0 = Q.get("px") != null ? +Q.get("px") * 1e6 : 2.9e6;
+const pxCap = () => { const a = view.clientWidth * view.clientHeight, PX_BUDGET = window.__MOBILE ? ({ low: 0.55, mid: 0.9, high: 1.5 }[quality] || 0.55) * 1e6 : PX_BUDGET0; return PX_BUDGET > 0 && a > 0 ? Math.sqrt(PX_BUDGET / a) : 9; };
 let resizeHook = null;
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
@@ -559,9 +559,21 @@ async function boot() {
   let tourMem = false, tourThrow = 0;
   SH.onStop = (sp) => { if (mode === "tour" && (sp.dong === "H" || sp.dong === "C")) setTimeout(() => nation.prepare(), 5000); if (tourMem) { memory.exit(); tourMem = false; }   // (2026-12-06: 숫자 키로 다음 멈춤에 바로 가면 앞 동의 밤 기억 장면이 그대로 남았음)
     if (mode === "tour" && sp?.memory && memory.scenes[sp.dong]) { memory.enter(sp.dong, true); tourMem = true; tourThrow = 1.2; } };
-  // 발표 리모컨: B 또는 . = 화면을 검게 (다시 누르면 돌아옴)
+  // 발표 리모컨: . = 화면을 검게 (다시 누르면 돌아옴)
   const black = document.createElement("div"); black.style.cssText = "position:fixed;inset:0;background:#000;z-index:200;display:none"; document.body.append(black);
-  window.addEventListener("keydown", (e) => { if ((e.key === "b" || e.key === "B" || e.key === ".") && !e.repeat && !(e.target instanceof HTMLInputElement)) { black.style.display = black.style.display === "none" ? "block" : "none"; } }, true);
+  window.addEventListener("keydown", (e) => { if ((e.key === "." || e.code === "Period") && !e.repeat && !(e.target instanceof HTMLInputElement)) { black.style.display = black.style.display === "none" ? "block" : "none"; } }, true);
+  // B = QR 코드 배치도 (2026-12-13 사용자 — 포스터 P2 'MAKEs 바다' 841mm 를 3200px 로 줄인 발표/카드/QR_배치도.jpg) — 다시 B 또는 Esc 로 닫음
+  const qrBox = document.createElement("div"); qrBox.id = "qrBoard";
+  qrBox.style.cssText = "position:fixed;inset:0;z-index:210;background:#f3f3f2;display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transition:opacity .45s ease";
+  const qrImg = new Image(); qrImg.alt = "QR 코드 배치도"; qrImg.decoding = "async"; qrImg.style.cssText = "height:96vh;width:96vh;max-width:96vw;max-height:96vw;object-fit:contain;image-rendering:auto";
+  qrBox.append(qrImg); document.body.append(qrBox);
+  const qrSrc = "/data/" + encodeURI("발표/카드/QR_배치도.jpg"); let qrOn = false;
+  if (!window.__MOBILE) setTimeout(() => { qrImg.src = qrSrc; qrImg.decode?.().catch(() => {}); }, 15000);   // 미리 받아 풀어 둠 (처음 누를 때 멈칫하지 않게)
+  const qrShow = (on) => { qrOn = on; if (on && !qrImg.src) qrImg.src = qrSrc; qrBox.style.opacity = on ? "1" : "0"; qrBox.style.pointerEvents = on ? "auto" : "none"; };
+  window.addEventListener("keydown", (e) => { if (window.__MOBILE || e.target instanceof HTMLInputElement || e.repeat) return;
+    if ((e.code === "KeyB" || e.key === "b" || e.key === "B" || e.key === "ㅠ") && !e.ctrlKey && !e.altKey && !e.metaKey) { qrShow(!qrOn); e.preventDefault(); e.stopImmediatePropagation(); }
+    else if (qrOn && e.key === "Escape") { qrShow(false); e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  qrBox.addEventListener("click", () => qrShow(false));
   // 반사에서 뺄 것 (층 2): 마을 생활 · 풀 · 갈매기 · 비 — 바다 거울 반사가 가장 비싼 패스라 작은 것은 안 그림
   camera.layers.enable(2);
   const noRefl = (o) => o?.traverse?.((m) => m.layers.set(2));
@@ -895,7 +907,8 @@ async function boot() {
   }
   // 발표 투어로 이동하는 동안의 시점 (발판 · 창가 · 실내 — 주거동 타기와 같은 자리, 천천히 둘러봄) · 따라가기는 tour.js
   const dockWalk = createDockWalk({ walks: man.dock_walks, life: () => life, phys });                                  // 도킹 브릿지를 오가는 사람들
-  const resident = createResident({ house, plat, life: () => life, tour, stops, isTour: () => mode === "tour" });      // 플랫폼 안을 걷는 한 사람 (밖에서 보는 이동 구간)
+  const resident = createResident({ house, plat, life: () => life, tour, stops, isTour: () => mode === "tour", camera,
+    warm: (o) => { if (!renderer.compileAsync) return; const rt = renderer.getRenderTarget(), v = o.visible; o.visible = true; renderer.setRenderTarget(warmRT); try { renderer.compileAsync(o, camera, scene).catch(() => {}); } catch { /* */ } finally { renderer.setRenderTarget(rt); o.visible = v; } } });   // (투어를 시작할 때 미리 만들어 둠 — E → F 에 들어설 때 사람 · 바닥 재기 구조를 처음 만드느라 한 장에 46 + 70 ms 끊겼음)      // 플랫폼 안을 걷는 한 사람 (밖에서 보는 이동 구간)
   // 이동 카메라(tour.js flight)가 플랫폼 안 · 바로 옆에 있으면 가까운 것도 그리게
   let tvNear = false;
   function tourViewCam() { const v = !!tour.state.fly?.near || (tour.state.phase === "hold" && tour.state.t < 1.6 && tvNear); if (v !== tvNear) { tvNear = v; camera.near = v ? 0.25 : 1.5; camera.updateProjectionMatrix(); } }
@@ -922,12 +935,12 @@ async function boot() {
   // E → F 이동 (2026-12-13 사용자): 글에 맞춰 플랫폼 단면 → 코어 단면을 투시로 — 카메라 근평면을 플랫폼 한가운데까지 밀어 자르고 잘린 속을 칠함 (sysscene 과 같은 방식, 빛 · 자르는 면 안 더함), 코어 때 승강기 칸이 9 m 오름
   const fCut = { k: 0, lift: 0, was: false, cab: null, y0: 0 }, _fcW = new THREE.Vector3(), _fcD = new THREE.Vector3(), _fcHz = [0, 0, 10, 60];
   const fcS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  function fCutSet(i, u) { const on = mode === "tour" && stops[i]?.dong === "F"; fCut.k = on ? fcS(0.13, 0.22, u) * (1 - fcS(0.63, 0.7, u)) : 0; fCut.lift = on ? fcS(0.43, 0.61, u) * (1 - fcS(0.66, 0.7, u)) : 0; }
+  function fCutSet(i, u) { const on = mode === "tour" && stops[i]?.dong === "F"; fCut.k = on ? fcS(0.13, 0.22, u) * (1 - fcS(0.74, 0.8, u)) : 0; fCut.lift = 0; }   // (2026-12-13: 승강기 칸 · 문은 resident.js 가 사람과 같이 움직임 — 플랫폼은 그동안 멈춤)
   function fCutApply() {
     if (mode !== "tour" || tour.state.phase !== "travel") fCut.k = fCut.lift = 0;
-    if (fCut.k < 0.001 && fCut.lift < 0.001) { if (fCut.was) { fCut.was = false; env.U.uCutFill.value = 0; post.opts.cutHaze = null; if (fCut.cab) fCut.cab.position.y = fCut.y0; fCut.cab = null; if (mode === "tour") { tvNear = null; tourViewCam(); } } return; }
+    if (fCut.k < 0.001 && fCut.lift < 0.001) { if (fCut.was) { fCut.was = false; env.U.uCutFill.value = 0; post.opts.cutHaze = null; fCut.cab = null; if (mode === "tour") { tvNear = null; tourViewCam(); } } return; }
     if (!fCut.was) { fCut.was = true; fCut.cab = house.getObjectByName("주거동 승강기 칸"); fCut.y0 = fCut.cab ? fCut.cab.position.y : 0; }
-    if (fCut.cab) fCut.cab.position.y = fCut.y0 + 9 * fCut.lift;
+    
     house.getWorldPosition(_fcW); camera.getWorldDirection(_fcD); const dd = _fcD.dot(_fcW.clone().sub(camera.position)), base = 0.25;
     const nr = base + (Math.max(base, dd - 0.3) - base) * fCut.k; if (Math.abs(camera.near - nr) > 1e-3) { camera.near = nr; camera.updateProjectionMatrix(); }
     env.U.uCutFill.value = fCut.k; env.U.uCutAt.value.set(_fcW.x, _fcW.y - 3, _fcW.z, 26);
@@ -1018,7 +1031,7 @@ async function boot() {
     // GPU 시간(타이머 쿼리)이 있으면 그것으로 — 프레임 간격은 모니터 주사율에 맞춰 뛰어(100Hz: 10 · 20ms) 배율이 오르내리며 출렁였음. 60fps 를 못 지킬 때만 줄임.
     const g = gpuT.ms(), ms = g > 0 ? g + 2.5 : fps.recentAvg(60);
     if (ms > 18.5) { slow++; steady = 0; } else if (ms < 15.5) { slow = 0; steady++; } else { slow = 0; steady = 0; }
-    if (slow >= 2 && scale > 0.55) { scale = Math.max(0.55, scale * 0.88); slow = 0; resize(); }
+    if (slow >= 2 && scale > 0.55) { scale = Math.max(0.55, scale * 0.88); slow = 0; resize(); } else if (window.__MOBILE && slow >= 4 && quality !== "low") { quality = quality === "high" ? "mid" : "low"; scale = QUALITY[quality].maxScale; slow = 0; applyQuality(); resize(); window.__mqDown?.(quality); }
     else if (steady >= 10 && scale < max - 1e-3) { scale = Math.min(max, scale * 1.06); steady = 0; resize(); }
   }
   let rec = null;
@@ -1326,7 +1339,7 @@ async function boot() {
   if (Q.get("inside") && !story?.active) { setMode("walk"); dongIn.startFromUrl(); }   // ?inside=A (&e=출입구) — 그 동 출입구 앞에서 걷기
   if (!CAPTURE) renderer.setAnimationLoop((now) => { const c0 = performance.now(); tick(now); cpuMs += (performance.now() - c0 - cpuMs) * 0.08; });
   else { document.getElementById("fps").style.display = "none"; tick(performance.now(), 0); const keep = () => requestAnimationFrame(keep); keep(); }
-  window.__p = { expr, split, nation, resident, dongOpen, sys: sysScene, dongIn, crowdSim, vilDet, seaFun, boats, signs, motes, spray, settings: () => settings, rain, life: () => life, elev, memory, space, sound, THREE, scene, camera, renderer, tour, fps, post, env, water, stops, path, man, dongInfo, hmAll, field, player, units, setMode, ride, village, veg, colliders, terrain, phys, birds, story: () => story, startView, SH, ARCH_U, TERR_ORTHO, skirt, roofAt,
+  window.__p = { gpuT, expr, split, nation, resident, dongOpen, sys: sysScene, dongIn, crowdSim, vilDet, seaFun, boats, signs, motes, spray, settings: () => settings, rain, life: () => life, elev, memory, space, sound, THREE, scene, camera, renderer, tour, fps, post, env, water, stops, path, man, dongInfo, hmAll, field, player, units, setMode, ride, village, veg, colliders, terrain, phys, birds, story: () => story, startView, SH, ARCH_U, TERR_ORTHO, skirt, roofAt,
     step: (dt) => tick(performance.now(), dt), hud, savePerf, mode: () => mode,
     setScale: (s) => { scale = s; resize(); }, setQuality: (q) => { quality = q; scale = QUALITY[q].maxScale; applyQuality(); resize(); } };
 }

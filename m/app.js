@@ -73,11 +73,28 @@ async function start(m, p) {
   platNo = no; sset("m-plat", no); mode = m; setHash(`${m}-p${no}`); show(null);
   boot(m);
 }
+// 처음 화질 = 이 폰 GPU 로 어림 (애플 · 아드레노 640 이상 · 말리 G76 / G6xx 이상 · 이모탈리스 · 엑스클립스 = 보통, 그 밖 = 가볍게). 느리면 main.js adapt 가 해상도 → 화질을 스스로 내림.
+window.__mqDown = (q) => { quality = q; };   // main.js 가 느려서 화질을 내리면 메뉴 표시도 같이
+function autoTier() {
+  try {
+    if (!matchMedia("(pointer: coarse)").matches) return "high";
+    if ((navigator.deviceMemory || 8) < 4) return "low";
+    const gl = document.createElement("canvas").getContext("webgl2"); if (!gl) return "low";
+    const ext = gl.getExtension("WEBGL_debug_renderer_info"), r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER) || "");
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    if (/Apple/i.test(r)) return "mid";
+    let m = r.match(/Adreno[^0-9]*(\d{3})/i); if (m) return +m[1] >= 640 ? "mid" : "low";
+    m = r.match(/Mali-G(\d+)/i); if (m) return (+m[1] >= 76 && +m[1] < 100) || +m[1] >= 600 ? "mid" : "low";
+    if (/Immortalis|Xclipse|Maleoon/i.test(r)) return "mid";
+  } catch { /* */ }
+  return "low";
+}
 function boot(m) {
   try { window.__prefetchStop?.(); } catch { /* */ }                       // 세계를 짓기 시작하면 미리 받기 멈춤 (같은 파일을 두 번 받지 않게 — 받아 둔 것은 저장소에서)
   { const h1 = document.querySelector("#load h1"); if (h1) h1.textContent = m === "ride" ? "Synapse" : "Space"; }
   const q = new URLSearchParams(window.__MQ_BASE || "");
-  quality = q.get("q") || "low";
+  quality = (["low", "mid", "high"].includes(sget("m-q")) ? sget("m-q") : autoTier());   // 고른 화질은 기억, 없으면 GPU 로 (2026-12-14 최종 — 쓸 만한 폰은 '보통')
+  q.set("q", quality);
   if (m === "ride") { q.set("mode", "ride"); q.set("stop", "0"); } else q.set("mode", "walk");
   window.__MQ = "?" + q.toString();
   document.body.classList.add("mboot");
@@ -280,7 +297,7 @@ function openSheet() {
     ${m === "ride" ? `<button class="it" data-a="plat">플랫폼 바꾸기<small>지금 ${platNo}번</small></button>` : ""}
     ${m === "walk" ? `<button class="it" data-a="fly" aria-pressed="${fly}">날아다니기<i class="sw"></i></button>` : ""}
     <div class="grp"><span>시간</span><div class="chips">${times.map(([k, n]) => `<button data-time="${k}" aria-pressed="${k === curT}">${n}</button>`).join("")}</div></div>
-    <div class="grp"><span>화질</span><div class="chips">${QUAL.map(([k, n]) => `<button data-q="${k}" aria-pressed="${k === quality}">${n}</button>`).join("")}</div><p class="sub">가볍게는 배터리와 열을 아껴요. 선명하게는 최신 휴대폰에서만 권해요.</p></div>
+    <div class="grp"><span>화질</span><div class="chips">${QUAL.map(([k, n]) => `<button data-q="${k}" aria-pressed="${k === quality}">${n}</button>`).join("")}</div><p class="sub">처음엔 이 휴대폰에 맞춰 골라요. 가볍게는 배터리와 열을 아끼고, 선명하게는 최신 휴대폰에서만 권해요. 느려지면 스스로 한 단계 내려요.</p></div>
     ${m === "walk" ? `<div class="grp"><span>걷는 속도</span><input type="range" data-k="spd" min="0.25" max="1" step="0.05" value="${window.__mspd}" aria-label="걷는 속도"></div>` : ""}
     ${m === "walk" ? `<div class="grp"><span>화각 (눈 시야)</span><input type="range" data-k="fov" min="50" max="100" step="1" value="${window.__mfov}" aria-label="화각"><p class="sub">넓게 할수록 한 번에 많이 보이고, 좁게 하면 멀미가 덜해요.</p></div>` : ""}
     <div class="grp"><span>둘러보기 감도</span><input type="range" data-k="look" min="0.5" max="2" step="0.1" value="${window.__lookK || 1}" aria-label="둘러보기 감도"></div>
@@ -301,7 +318,7 @@ sheet.addEventListener("click", (e) => {
   else if (a === "fly") { tap("KeyV", "v"); b.setAttribute("aria-pressed", String(!!P.player?.state?.fly)); P.hud?.toast?.(P.player?.state?.fly ? "날아다니기 — 오른쪽 단추로 오르내려요" : "걷기로 돌아왔어요", 2200); ui(); }
   else if (a === "bw") { tap("KeyZ", "z"); b.setAttribute("aria-pressed", String(!!P.post?.opts?.bw)); }
   else if (b.dataset.time) { P.settings?.()?.resetSun?.(); P.env?.setPreset?.(b.dataset.time); for (const x of sheet.querySelectorAll("[data-time]")) x.setAttribute("aria-pressed", String(x === b)); }
-  else if (b.dataset.q) { quality = b.dataset.q; P.setQuality?.(quality); for (const x of sheet.querySelectorAll("[data-q]")) x.setAttribute("aria-pressed", String(x === b)); }
+  else if (b.dataset.q) { quality = b.dataset.q; sset("m-q", quality); P.setQuality?.(quality); for (const x of sheet.querySelectorAll("[data-q]")) x.setAttribute("aria-pressed", String(x === b)); }
 });
 sheet.addEventListener("input", (e) => { if (e.target.type !== "range") return; if (e.target.dataset.k === "spd") { window.__mspd = +e.target.value; sset("m-spd", window.__mspd); } else if (e.target.dataset.k === "fov") { window.__mfov = +e.target.value; sset("m-fov", window.__mfov); applyFov(true); } else { window.__lookK = +e.target.value; sset("m-look", window.__lookK); } });
 $("#mspace-x").addEventListener("click", () => window.__p?.space?.hide?.());

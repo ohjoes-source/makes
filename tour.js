@@ -77,10 +77,21 @@ export function resolveStops(text, man, path, routeId, doorX = null) {
   return { stops, warn };
 }
 
+// 이동 중 플랫폼이 멈춰 서는 때 (구간 비율): E → F 는 코어 승강기로 사람이 브릿지에 오르는 동안 멈춤 (2026-12-13 사용자: 설명할 시간이 모자라면 플랫폼을 늦춰도 됨 — '멈추면 승강기로 9 m')
+//   멈추는 자리 = 그 구간에서 브릿지가 가장 곧고 평평한 곳 (2026-12-13 사용자: 곡면 말고 평평한 곳에 멈춰서) — 구간을 만들 때 길을 1 m 마다 훑어 고름 (holdSpot)
+const HOLD = { F: [0.34, 0.74] };                                                // [멈춤 시작 · 끝] (구간 시간 비율)
+const smt = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+function holdProg(H, f, u) { const [a, b] = H; return u < a ? f * smt(u / a) : u < b ? f : f + (1 - f) * smt((u - b) / (1 - b)); }   // 간 거리 비율: 0 → f (멈춤) → 1, 처음 · 끝은 천천히
 export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea, hud, onStop, depotLine = null, depotMouth = null, rayHit = () => null, soft = () => false, sunDir = () => new THREE.Vector3(0, 1, 0), onFly = null }) {
   const route = text.route || {};
   const v = route.speed || 18, vmax = route.max_speed || 34;
-  const legs = [], LEG_T = { A: 18, E: 14, F: 14, G: 21, D: 30, I: 30, H: 14, C: 27 };                       // 이동 구간의 최소 초 (보여 줄 것이 다 들어가게)
+  function holdSpot(s0, s1) {                                                    // 구간 안에서 브릿지가 가장 곧고 평평한 자리 (거리 비율) — 앞뒤 9 m 방향 차 + 경사
+    const D = s1 - s0, d0 = new THREE.Vector3(), d1 = new THREE.Vector3(), p0 = new THREE.Vector3(), p1 = new THREE.Vector3(); let best = 0.5, bs = Infinity;
+    for (let s = s0 + D * 0.3; s <= s1 - D * 0.15; s += 1) { path.dir(Math.max(0, s - 9), d0, 3); path.dir(Math.min(path.L, s + 9), d1, 3); path.at(Math.max(0, s - 7), p0); path.at(Math.min(path.L, s + 7), p1);
+      const turn = Math.abs(Math.atan2(d0.x * d1.z - d0.z * d1.x, d0.x * d1.x + d0.z * d1.z)), slope = Math.abs(p1.y - p0.y) / 14, sc = turn + 3 * slope + 0.02 * Math.abs((s - s0) / D - 0.55);
+      if (sc < bs) { bs = sc; best = (s - s0) / D; } }
+    return best; }
+  const legs = [], LEG_T = { A: 18, E: 14, F: 24, G: 21, D: 30, I: 30, H: 14, C: 27 };                       // 이동 구간의 최소 초 (보여 줄 것이 다 들어가게)
   let prev = stops.length && stops[0].s < 30 ? stops[0].s : 0;
   for (let i = 0; i < stops.length; i++) {
     const D = Math.max(0, stops[i].s - prev);
@@ -88,7 +99,8 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
     T = Math.max(T, LEG_T[stops[i].dong] || 0);
     if (D / T > vmax) T = D / vmax;
     if (depotLine && i && i === stops.length - 1) T = Math.max(3.4, Math.min(T, 4.5));                         // 마지막 차고지까지는 짧게 (2026-12-12 사용자: 감사합니다가 나오기까지 너무 김)
-    legs.push({ from: prev, to: stops[i].s, T: D < 1 ? 0 : T, D, last: !!(depotLine && i && i === stops.length - 1) });   // last = 차고지까지는 멈추지 않고 그대로 들어감 (2026-12-13 사용자: 도착과 들어가는 사이 텀)
+    const hold = !window.__MOBILE && HOLD[stops[i].dong] && D > 40 ? HOLD[stops[i].dong] : null;
+    legs.push({ from: prev, to: stops[i].s, T: D < 1 ? 0 : T, D, last: !!(depotLine && i && i === stops.length - 1), hold, holdF: hold ? holdSpot(prev, stops[i].s) : 0 });   // last = 차고지까지는 멈추지 않고 그대로 들어감 (2026-12-13 사용자: 도착과 들어가는 사이 텀)
     prev = stops[i].s;
   }
   const st = {
@@ -178,7 +190,9 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
     E(k, { s, h, dt }) {                                                        // 첫 공간의 겉: 카메라는 앞에서 기다리고 공간이 앞을 지나감
       k(0, [32, 5 + h, 21 * s], [0, -4, 0], 40); k(0.3, [17, -3 + h * 0.4, 20 * s], [0, -5, 0], 40); k(0.5, [3, -5.2 + h * 0.2, 14.5 * s], [0.6, -5.5, 0], 42); k(0.74, [-5.5 + dt * 200, -5.4 + h * 0.2, 13 * s], [-1.6, -5.7, 0], 42);   /* 바짝 — 큰 창 안을 걷는 사람이 보이게 */ k(1, [-21 + dt * 200, -3.5 + h * 0.5, 15 * s], [2, -4.6, 0], 44); return true; },
     F(k, { s, h }) {                                                             // 공간 높이 → 코어를 따라 → 브릿지 걷는 길
-      k(0, [-24, 2 + h, 22 * s], [0, -4, 0]); k(0.24, [-7, -6, 16 * s], [0, -6, 0], 44); k(0.4, [-1, -4.6, 15.5 * s], [0, -4.6, 0], 46); k(0.62, [4, 4.5, 15.5 * s], [0, 1.6, 0], 48); k(0.8, [4.5, 8.6 + h * 0.2, 14 * s], [0, 2.4, 0], 46); k(1, [1, 9.6 + h * 0.3, 15.5 * s], [0, 2.2, 0], 44); return true; },
+      // (2026-12-13 사용자: 플랫폼에 있던 사람이 승강기를 타고 보행 영역까지 가는 것이 투시로 보이게 — resident.js 가 그 사람을 움직이고, 플랫폼은 0.34 ~ 0.74 동안 멈춤)
+      k(0, [-24, 2 + h, 22 * s], [0, -4, 0]); k(0.22, [-7, -6, 16 * s], [0, -6, 0], 44); k(0.36, [-2.2, -5.2, 15.5 * s], [-1.2, -5.6, 0], 46); k(0.45, [-1.4, -4.8, 15.5 * s], [-0.9, -5.2, 0], 46);
+      k(0.6, [-0.6, 2.4, 15.5 * s], [-0.9, 1.4, 0], 46); k(0.72, [0.4, 4.4, 15.2 * s], [-0.6, 2.4, -1.6 * s], 48); k(0.86, [4.5, 8.6 + h * 0.2, 14 * s], [0, 2.4, 0], 46); k(1, [1, 9.6 + h * 0.3, 15.5 * s], [0, 2.2, 0], 44); return true; },
     G(k, { s, h, arr }) {                                                        // 발판에 서서 브릿지 위를 보며 → 하늘로 올라 바다 위 고리와 탑
       k(0, [-36, 16 + h, 16 * s], [14, -2, 0]); k(0.14, [-19, 10, 4 * s], [22, 0, 0], 46); k(0.22, [-4.5, 5.8, 0.2], [30, 1.2, 0], 55); k(0.3, [3.0, 3.35, 0], [34, 1.4, 0], 60); k(0.5, [3.4, 3.2, 0], [34, 1.8, 5 * s], 62); k(0.62, [-2, 13, 3 * s], [34, -1, 3 * s], 54); k(0.8, [-26, 40 + h, 16 * s], [40, -4, 0], 44); arr(40, 26); return true; },
     D(k, { s, h, arr }) {                                                        // 둘째 공간 안 (2026-12-12 사용자: G → D 에서 두 번째 플랫폼 내부를 설명 · 평면을 첫 공간과 나란히): 바깥 마루 → 거실 → 부엌 · 창밖 바다 → 침실 → 앞 창으로 나가 D동 (부엌 쪽 통로 z −2.4 를 지남 — 눈높이에서 벽 · 수납과 0.35m 넘게)
@@ -201,7 +215,7 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
   const CAPS = {
     A: [[0.22, 0.4, "플랫폼 안", "가운데에는 코어, 앞에는 거실", "거실"], [0.46, 0.68, "창밖이 움직입니다", "둥지가 뒤로 멀어집니다", "거실"]],
     E: [[0.1, 0.42, "플랫폼", "레일에 매달려 마을을 오갑니다"], [0.46, 0.9, "폭 7.1 m, 길이 13.7 m", "한 대 안에 거실, 부엌, 욕실, 침실이 다 있습니다"]],
-    F: [[0.1, 0.36, "움직이는 공간", "브릿지 밑에 매달려 다닙니다"], [0.4, 0.64, "가운데는 코어", "승강기로 9 m"], [0.68, 0.97, "위는 걷는 길", "문을 나서면 바로 브릿지"]],
+    F: [[0.08, 0.32, "움직이는 공간", "브릿지 밑에 매달려 다닙니다"], [0.34, 0.6, "멈추면 코어로", "승강기를 타고 9 m 올라갑니다"], [0.62, 0.97, "위는 걷는 길", "문을 나서면 바로 브릿지의 보행 영역"]],
     G: [[0.2, 0.56, "브릿지 위", "가운데로 플랫폼이 지나고, 양옆은 걷는 길과 시장입니다"], [0.62, 0.94, "바다 위로 이어진 길", "한 바퀴 2 km"]],
     D: [[0.04, 0.19, "두 번째 플랫폼", "코어는 첫 번째와 같은 자리, 방은 다르게 놓았습니다"], [0.2, 0.28, "바깥 마루", "거실 끝 1.2 m, 지붕이 덮인 마당입니다", "바깥 마루"], [0.29, 0.43, "거실", "첫 번째와 달리 바닥이 한 높이로 이어집니다", "거실"], [0.45, 0.57, "부엌", "코어 벽에 싱크를, 바다 쪽 창에 바를 두었습니다", "부엌"], [0.59, 0.74, "침실", "수납 벽이 거실과 나누고, 앞 창으로 바다가 보입니다", "침실"]],
     I: [[0.25, 0.42, "플랫폼 안에서", "뒤 창으로 지나온 길이 멀어집니다", "거실"], [0.45, 0.6, "움직이는 거실", "부엌 창밖으로 마을과 바다가 지나갑니다", "부엌"], [0.66, 0.8, "앞 창", "다음 Station 이 다가옵니다", "침실"]],
@@ -222,7 +236,7 @@ export function createTour({ path, stops, text, camera, house, hm, dongInfo, sea
     let a = 1, b = vmax * 1.25; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (run(m, w)[n] > T) a = m; else b = m; }
     const t = run(b, w), e = t[n]; return { T, n, t: t.map((x) => x / e), w };
   }
-  const prog = (L, u) => { const ins = L.inside && L.pose, q = ins ? Math.max(0, (u - IN_GO) / (1 - IN_GO)) : u, T = ins ? L.T * (1 - IN_GO) : L.T; if (q <= 0) return 0; if (q >= 1) return 1; if (L.D < 60) return L.last ? (q < 0.4 ? q * q / (0.8 * 0.8) : (q - 0.2) / 0.8) : trap(q);
+  const prog = (L, u) => { if (L.hold && !(L.inside && L.pose)) return holdProg(L.hold, L.holdF, u); const ins = L.inside && L.pose, q = ins ? Math.max(0, (u - IN_GO) / (1 - IN_GO)) : u, T = ins ? L.T * (1 - IN_GO) : L.T; if (q <= 0) return 0; if (q >= 1) return 1; if (L.D < 60) return L.last ? (q < 0.4 ? q * q / (0.8 * 0.8) : (q - 0.2) / 0.8) : trap(q);
     if (!L.tab || Math.abs(L.tab.T - T) > 0.01) L.tab = speedTable(L, T); const t = L.tab.t; let i = 0, j = L.tab.n; while (j - i > 1) { const m = (i + j) >> 1; if (t[m] <= q) i = m; else j = m; } return (i + (q - t[i]) / (t[j] - t[i] || 1)) / L.tab.n; };
   function destOf(L, i) { const I = dongInfo[stops[i]?.dong]; if (L.dest) return L.dest; if (!I?.center) return (L.dest = [30, -8, 0]); path.at(L.to, _fa); path.dir(L.to, _fd, 14); const y = Math.min(I.ground + 9, I.ground + (I.top - I.ground) * 0.45), x = I.center.x - _fa.x, q = I.center.z - _fa.z; L.destW = new THREE.Vector3(I.center.x, y, I.center.z); return (L.dest = [x * _fd.x + q * _fd.z, y - _fa.y, -x * _fd.z + q * _fd.x]); }
   function flightKeys(L, i, v) {

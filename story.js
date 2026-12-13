@@ -83,12 +83,15 @@ body.st-on .hud { opacity: 0 !important; }
 #story .st-diag .a { opacity: 0; animation: st-dga .7s ease var(--d, 0s) forwards; }
 #story .st-diag .dr { stroke-dasharray: 1; stroke-dashoffset: 1; animation: st-dgd var(--t, .8s) ease-in-out var(--d, 0s) forwards; }
 #story .st-card.diag.wide { justify-content: flex-start; align-items: flex-end; padding: 0; }
-#story .st-card.diag.wide .st-diag { left: 50%; top: 9vh; transform: translateX(-50%); width: min(90vw, 140vh); aspect-ratio: 1600 / 780; }
+#story .st-card.diag.wide .st-diag { left: 50%; top: 8vh; transform: translateX(-50%); width: min(94vw, 152vh); aspect-ratio: 1600 / 780; }
 #story .st-card.diag.wide .st-text { position: absolute; left: 5vw; right: 5vw; bottom: 5.5vh; flex: none; max-width: none; display: flex; align-items: baseline; gap: 2.6vw; }
 #story .st-card.diag.wide .st-main { font-size: clamp(20px, 1.9vw, 34px); white-space: nowrap; }
 #story .st-card.diag.wide .st-main { flex: none; max-width: none; width: auto; }
 #story .st-card.diag.wide .st-sub { font-size: clamp(13px, .95vw, 17px); margin: 0; flex: 1 1 0; min-width: 0; position: relative; padding-top: 10px; }   /* (긴 주장 글이 설명 위로 겹치던 것 — 2026-12-13) */
 #story .st-card.diag.done .st-diag .a, #story .st-card.diag.done .st-diag .dr { animation-duration: .01s; animation-delay: 0s; }
+#story .st-diag .sg { opacity: 0; transition: opacity .45s ease; }   /* 장 안 단계 (data-s) — Space 한 번에 한 단계, 보이기 전에는 움직임 · 늦춤이 멈춰 있음 (2026-12-13) */
+#story .st-diag .sg.show { opacity: 1; }
+#story .st-diag .sg:not(.show) *, #story .st-diag .sg:not(.show) { animation-play-state: paused !important; }
 @keyframes st-dga { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes st-dgd { to { stroke-dashoffset: 0; } }
 #story .st-map .dr path { stroke-dasharray: var(--L, 2000); stroke-dashoffset: var(--L, 2000); animation: st-draw var(--t, .8s) ease-in-out var(--d, 0s) forwards; }
@@ -146,8 +149,9 @@ body.st-on .hud { opacity: 0 !important; }
 #story .st-map.zoom { transform: translateY(-50%); }
 #story .st-card { align-items: flex-end; padding-bottom: 14vh; }
 #story .st-card.mapcard { align-items: flex-end; }
-#story .st-card.skcard { padding-top: 5vh; padding-bottom: 7vh; }
+#story .st-card.skcard { padding-top: 5vh; padding-bottom: 7vh; align-items: center; }
 #story .st-card.skcard .st-text { flex: 0 0 min(37vw, 740px); max-width: none; }
+#story .st-card.long .st-main { font-size: clamp(22px, 2.05vw, 38px); max-width: 17em; }
 #story .st-skgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.3vh 1vw; margin-bottom: 4vh; }
 #story .st-skgrid figure { margin: 0; background: #ffffff; outline: 1px solid rgba(0, 0, 0, .16); padding: .6vh .6vh 0; opacity: 0; transform: translateY(8px); animation: st-skin .8s ease var(--d, 0s) forwards; }
 #story .st-skgrid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
@@ -285,10 +289,11 @@ export function createStory({ data, base, hooks }) {
   function stationPts(info) {
     const order = (data?.map?.order || Object.keys(info.stations)).filter((d) => info.stations[d]);
     const st = order.map((d) => ({ d, name: data?.map?.names?.[d] || d, p: info.toPx(...info.stations[d]) }));
-    // 이름표: 마을에 몰린 점들은 오른쪽 빈 자리에 세로 한 줄로 (겹치지 않게 간격 44px) + 지시선, 멀리 떨어진 점은 바로 옆
+    // 이름표: 마을에 몰린 점들(I H C B A E F)은 왼쪽 빈 자리에 세로 한 줄로 (겹치지 않게 간격 44px) + 지시선, 멀리 떨어진 점(D · G)은 바로 옆
+    // (2026-12-13 사용자: 지시선 이름표를 왼쪽으로 — I H C B A E F 만)
     const xs = st.map((s) => s.p[0]).sort((a, b) => a - b), mid = xs[Math.floor(xs.length / 2)];
     const col = st.filter((s) => Math.abs(s.p[0] - mid) < 220 && s.p[1] < 1150).sort((a, b) => a.p[1] - b.p[1]);
-    const colX = Math.min(1180, Math.max(...col.map((s) => s.p[0])) + 120);
+    const colX = Math.max(320, Math.min(...col.map((s) => s.p[0])) - 120);
     let y = -1e9; for (const s of col) { y = Math.max(s.p[1], y + 44); s.lab = [colX, y]; s.lead = true; }
     const over = col.length ? col[col.length - 1].lab[1] - 1330 : 0; if (over > 0) for (const s of col) s.lab[1] -= over;
     for (const s of st) if (!s.lab) s.lab = [s.p[0] + (s.p[0] > 1150 ? -22 : 22), s.p[1] + 8];
@@ -307,7 +312,7 @@ export function createStory({ data, base, hooks }) {
         ring.style.setProperty("--d", `${d}s`); L.append(ring);
         const dot = M.rc.circle(s.p[0], s.p[1], 22, { fill: "#c8202f", fillStyle: "solid", stroke: "#6e0f17", strokeWidth: 1.4, roughness: 1.2, seed: 3 + i });
         dot.setAttribute("class", "pop"); dot.style.setProperty("--d", `${d}s`); L.append(dot);
-        if (s.lead) { const ld = M.rc.linearPath([[s.p[0] + 12, s.p[1]], [s.lab[0] - 46, s.lab[1] - 8], [s.lab[0] - 8, s.lab[1] - 8]], { stroke: "#333333", strokeWidth: 1, roughness: 0.6, seed: 91 + i });
+        if (s.lead) { const lf = s.lab[0] < s.p[0] ? -1 : 1; const ld = M.rc.linearPath([[s.p[0] + 12 * lf, s.p[1]], [s.lab[0] - 46 * lf, s.lab[1] - 8], [s.lab[0] - 8 * lf, s.lab[1] - 8]], { stroke: "#333333", strokeWidth: 1, roughness: 0.6, seed: 91 + i });
           L.prepend(ld); drawIn(ld, d + 0.15, 0.5); }
         const tx = document.createElementNS(NS, "text"), right = s.lab[0] < s.p[0];
         for (const [k, v] of [["x", s.lab[0]], ["y", s.lab[1]], ["text-anchor", right ? "end" : "start"], ["font-size", 27], ["fill", "#29231c"], ["class", "fade"],
@@ -338,22 +343,60 @@ export function createStory({ data, base, hooks }) {
         const g = M.rc.linearPath(thin(pl.map((q) => info.toPx(q[0], q[1])), 120), { stroke: "#c8202f", strokeWidth: k === 0 ? 3.4 : 2.3, roughness: 0.6, seed: 31 + k }); B.append(g); drawIn(g, T(t0 + k * 0.3), k === 0 ? 2.6 : 1.3); });
     }
     if (step === "faces") {
+      // (2026-12-13 사용자: 휘어진 연결선은 빼고, 사람(점)이 각 거점에서 출발해 선을 타고 가다 면 안으로 들어가 면을 채우는 것처럼)
       const tris = M.tris || delaunay(st.map((s) => s.p)).tris;
       const pal = ["#d8433f", "#e8833a", "#e09a92", "#c2185b", "#f0ad57", "#b23a5c", "#e46a4f"];
-      const L = layer("faces"), LL = layer("lines"), n = st.length;
-      // 자유로운 연결 (휘어진 선) — 들로네에 없는 쌍
-      const free = [[0, 4], [1, 7], [2, 8], [3, 5], [6, 0], [8, 1], [4, 2], [7, 3]].filter(([a, b]) => a < n && b < n);
-      free.forEach(([a, b], k) => { const P = st[a].p, Q = st[b].p, m = [(P[0] + Q[0]) / 2 + (Q[1] - P[1]) * 0.18 * (k % 2 ? 1 : -1), (P[1] + Q[1]) / 2 - (Q[0] - P[0]) * 0.18 * (k % 2 ? 1 : -1)];
-        const g = M.rc.curve([P, m, Q], { stroke: "#5b4a3a", strokeWidth: 1.1, roughness: 1.3, seed: 71 + k }); g.classList.add("free"); LL.append(g); drawIn(g, T(0.2 + k * 0.18), 0.9); });
-      // 면: 삼각형마다 색연필 빗금 + 겹치는 큰 면 몇 개
+      const L = layer("faces"), n = st.length;
+      let seed = 1234567; const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+      const lerp = (P, Q, t) => [P[0] + (Q[0] - P[0]) * t, P[1] + (Q[1] - P[1]) * t];
       const polys = tris.map((t) => t.map((i) => st[i].p));
-      for (const [a, b, c, d] of [[0, 1, 2, 3], [4, 5, 6, 0], [0, 4, 8, 1], [5, 6, 7, 4]]) if (d < n) polys.push([st[a].p, st[b].p, st[c].p, st[d].p]);
+      const order = polys.map((_, k) => k).sort((x, y) => polys[x].reduce((a, q) => a + q[1], 0) - polys[y].reduce((a, q) => a + q[1], 0));
+      const tk = []; order.forEach((k, j) => { tk[k] = 0.5 + j * 0.42; });
+      for (const [a, b, c, d] of [[0, 1, 2, 3], [4, 5, 6, 0], [0, 4, 8, 1], [5, 6, 7, 4]]) if (d < n) { polys.push([st[a].p, st[b].p, st[c].p, st[d].p]); tk.push(0.5 + order.length * 0.42 + (polys.length - tris.length) * 0.5); }
+      const FG = document.createElementNS(NS, "g"); L.append(FG);
       polys.forEach((pts, k) => {
         const col = pal[k % pal.length];
         const g = M.rc.polygon(pts, { fill: col, fillStyle: k % 4 === 3 ? "cross-hatch" : "hachure", hachureAngle: -55 + ((k * 41) % 110), hachureGap: 5 + (k % 3) * 2.5,
           fillWeight: 1.7, stroke: col, strokeWidth: 0.9, roughness: 1.4, seed: 51 + k });
-        g.classList.add("face"); g.style.opacity = k >= tris.length ? "0.34" : "0.52"; L.append(g); drawIn(g, T(1.4 + k * 0.32), 1.3);
+        g.classList.add("face"); g.style.opacity = k >= tris.length ? "0.24" : "0.4"; FG.append(g); drawIn(g, T(tk[k] + 1.1), 1.6);
       });
+      // 시냅스 신호: 변마다 양쪽 거점에서 출발한 빨간 점이 꼬리를 끌며 건너편 거점까지 가서 사라지고, 닿은 거점에 잔물결이 퍼짐
+      // (2026-12-13 사용자: 검정 점은 다 빼고 빨간 점만, 더 세련되게)
+      const PG = document.createElementNS(NS, "g"); L.append(PG);
+      const circ = (r, attrs) => { const c = document.createElementNS(NS, "circle"); c.setAttribute("r", r); c.setAttribute("cx", -99); c.setAttribute("cy", -99); for (const k in attrs) c.setAttribute(k, attrs[k]); PG.append(c); return c; };
+      const TRAIL = [[7, 0.5], [5.8, 0.32], [4.6, 0.2], [3.4, 0.11], [2.4, 0.06]], GAP = 13;
+      const sig = [];
+      const { edges } = delaunay(st.map((s) => s.p));
+      edges.forEach(([a, b]) => { for (let j = 0; j < 2; j++) { const P = j ? st[b].p : st[a].p, Q = j ? st[a].p : st[b].p, len = Math.hypot(Q[0] - P[0], Q[1] - P[1]);
+        const o = { P, Q, len, dur: Math.max(1.4, len / 120), rest: 0.8 + rnd() * 2.2, t0: 0.4 + rnd() * 2.4,
+          ring: circ(12, { fill: "none", stroke: "#c8202f", "stroke-width": 2.2, opacity: 0 }),
+          glow: circ(17, { fill: "#c8202f", "fill-opacity": 0.14 }),
+          tail: TRAIL.map(([r, op]) => circ(r, { fill: "#c8202f", "fill-opacity": op })),
+          core: circ(8, { fill: "#c8202f", stroke: "#ffffff", "stroke-width": 2.4 }) };
+        sig.push(o); } });
+      const t00 = performance.now() - (quick ? 60000 : 0);
+      const ease = (x) => x * x * (3 - 2 * x);
+      const hide = (c) => { c.setAttribute("cx", -99); c.setAttribute("cy", -99); };
+      const tick = () => {
+        if (!PG.isConnected) return;
+        const now = (performance.now() - t00) / 1000;
+        for (const o of sig) {
+          const per = o.dur + o.rest, s = now - o.t0;
+          if (s < 0) { hide(o.core); hide(o.glow); o.tail.forEach(hide); continue; }
+          const k = s % per;
+          if (k < o.dur) {
+            const f = ease(k / o.dur), fade = Math.min(1, k / 0.25, (o.dur - k) / 0.3), d = f * o.len;
+            const at = (dd) => lerp(o.P, o.Q, Math.max(0, dd) / o.len);
+            const [x, y] = at(d); for (const c of [o.core, o.glow]) { c.setAttribute("cx", x.toFixed(1)); c.setAttribute("cy", y.toFixed(1)); c.setAttribute("opacity", fade.toFixed(2)); }
+            o.tail.forEach((c, i) => { const dd = d - GAP * (i + 1); if (dd <= 0) { hide(c); return; } const [tx, ty] = at(dd); c.setAttribute("cx", tx.toFixed(1)); c.setAttribute("cy", ty.toFixed(1)); c.setAttribute("opacity", fade.toFixed(2)); });
+          } else { hide(o.core); hide(o.glow); o.tail.forEach(hide); }
+          const r = k - o.dur + 0.1;                                         // 닿은 거점의 잔물결 (0.9초)
+          if (s >= o.dur - 0.1 && r >= 0 && r < 0.9) { const q = r / 0.9; o.ring.setAttribute("cx", o.Q[0]); o.ring.setAttribute("cy", o.Q[1]); o.ring.setAttribute("r", (16 + q * 30).toFixed(1)); o.ring.setAttribute("opacity", (0.6 * (1 - q)).toFixed(2)); }
+          else o.ring.setAttribute("opacity", 0);
+        }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
     }
   }
   function mapStep(step) {
@@ -363,7 +406,7 @@ export function createStory({ data, base, hooks }) {
       // ← 이전으로 돌아오면 그 뒤 단계(선 · 면)를 숨김 (2026-12-09 사용자: 이전이 안 됨 — 지도에 그려진 것이 그대로라 바뀐 것이 안 보였음)
       const at = MAPS.indexOf(step), past = (n) => at < MAPS.indexOf(n);
       M.svg?.querySelector('g[data-l="lines"]')?.classList.toggle("gone", past("lines")); M.svg?.querySelector('g[data-l="bridges"]')?.classList.toggle("gone", past("lines"));
-      M.svg?.querySelector('g[data-l="faces"]')?.classList.toggle("gone", past("faces")); for (const g of M.svg?.querySelectorAll("g.free") || []) g.classList.toggle("gone", past("faces")); });
+      M.svg?.querySelector('g[data-l="faces"]')?.classList.toggle("gone", past("faces")); });
   }
 
   function splash() {
@@ -385,7 +428,7 @@ export function createStory({ data, base, hooks }) {
       el.className = `st-card diag${c.wide ? " wide" : ""}`;
       el.innerHTML = `<div class="st-diag"></div><div class="st-text">${chap}<div class="st-main"></div>${c.sub ? '<div class="st-sub"></div>' : ""}</div>`;
       const host = el.querySelector(".st-diag");
-      fetch(url(c.svg)).then((r) => (r.ok ? r.text() : "")).then((t) => { if (t.includes("<svg")) host.innerHTML = t.slice(t.indexOf("<svg")); }).catch(() => {});
+      fetch(url(c.svg)).then((r) => (r.ok ? r.text() : "")).then((t) => { if (t.includes("<svg")) host.innerHTML = t.slice(t.indexOf("<svg")); showStep(host); }).catch(() => {});
       let end = inkText(el.querySelector(".st-main"), c.text, 1.2);
       if (c.sub) end = inkText(el.querySelector(".st-sub"), c.sub, end - 0.3, 0.03);
       return { el, end: Math.max(end, c.draw || 4.6) };
@@ -394,12 +437,13 @@ export function createStory({ data, base, hooks }) {
       el.className = "st-card mapcard";
       let grid = "", t0 = 0.4;
       if (c.step === "sketch") {                                              // 3 × 3 스케치 칸 (지도에 점이 찍힌 차례대로 하나씩)
-        const SK = data?.map?.sketch || {}, ord = (data?.map?.order || Object.keys(SK)).filter((d) => SK[d]);
+        const SK = data?.map?.sketch || {}, ord = Object.keys(SK).sort();   // (2026-12-13 사용자: 알파벳 차례로)
         grid = `<div class="st-skgrid">${ord.map((d, i) => `<figure style="--d:${(0.3 + i * 0.34).toFixed(2)}s"><img src="${url(SK[d])}" alt=""><figcaption><b>${esc(d)}</b> ${esc(data?.map?.names?.[d] || "")}</figcaption></figure>`).join("")}</div>`;
         t0 = 0.3 + ord.length * 0.34; el.classList.add("skcard");
       }
-      el.innerHTML = `<div class="st-text">${chap}${grid}<div class="st-main"></div>${c.sub ? '<div class="st-sub"></div>' : ""}</div>`;
-      let end = inkText(el.querySelector(".st-main"), c.text, t0);
+      el.innerHTML = `<div class="st-text">${chap}${grid}${c.text ? '<div class="st-main"></div>' : ""}${c.sub ? '<div class="st-sub"></div>' : ""}</div>`;
+      if (c.long) el.classList.add("long");
+      let end = c.text ? inkText(el.querySelector(".st-main"), c.text, t0) : t0 + 0.5;
       if (c.sub) end = inkText(el.querySelector(".st-sub"), c.sub, end - 0.3, 0.03);
       return { el, end: Math.max(end, { dots: 4.2, sketch: 7, lines: 6.5, faces: 6.5, end: 2 }[c.step] || 2) };
     }
@@ -445,8 +489,9 @@ export function createStory({ data, base, hooks }) {
     if (c.sub) end = inkText(el.querySelector(".st-sub"), c.sub, end - 0.3, 0.03);
     return { el, end };
   }
+  function showStep(host) { const k = S.step || 1; for (const g of host.querySelectorAll(".sg")) g.classList.toggle("show", (+g.dataset.s || 1) <= k); }
   function go(k) {
-    if (k < 0) k = 0;
+    if (k < 0) k = 0; S.step = 1;
     clearTimer(); clearBeats();
     if (S.live) { hooks.unlive?.(); S.live = false; root.classList.remove("live", "sys"); }
     if (k >= cards.length) { ending(); return; }
@@ -470,6 +515,8 @@ export function createStory({ data, base, hooks }) {
   function next() {
     if (!S.active || S.ending || S.film) return;
     if (S.i < 0) { go(0); return; }
+    { const host = S.el?.querySelector?.(".st-diag"), n = host ? host.querySelectorAll(".sg").length ? Math.max(...[...host.querySelectorAll(".sg")].map((g) => +g.dataset.s || 1)) : 0 : 0;
+      if (n && (S.step || 1) < n) { S.step = (S.step || 1) + 1; S.el.classList.remove("done"); showStep(host); return; } }   // 다이어그램 장: 다음 단계 먼저
     if (!cards[S.i]?.beats && performance.now() < S.until && S.el && !S.el.classList.contains("done")) { S.el.classList.add("done"); M.el?.classList.add("instant"); S.until = 0; return; }   // 글 · 그림을 한 번에
     go(S.i + 1);
   }

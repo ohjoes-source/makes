@@ -30,7 +30,8 @@ const CSS = `
 #film .fm-rec{position:absolute;top:calc(9.5vh + 18px);left:34px;font-size:13px;letter-spacing:.18em;color:rgba(233,230,220,.72);text-shadow:0 0 6px #000}
 #film .fm-cap{position:absolute;left:8vw;right:8vw;bottom:calc(9.5vh + 5vh);text-align:center;font-size:clamp(17px,2.05vw,30px);line-height:1.6;letter-spacing:.02em;text-shadow:0 0 12px #000,0 2px 3px #000;word-break:keep-all}
 #film .fm-cap small{display:block;margin-top:.25em;font-size:1em;color:inherit}   /* 2026-12-13 사용자: 두 줄 모두 큰 글 */
-#film .fm-cap .cur{display:inline-block;width:.55em;height:1em;background:#e9e6dc;vertical-align:-.12em;margin-left:.1em;animation:fmcur .7s steps(1) infinite}
+#film .fm-cap .cur{display:inline-block;width:.55em;height:1em;background:#e9e6dc;vertical-align:-.12em;margin-left:.1em;margin-right:-.65em;animation:fmcur .7s steps(1) infinite}
+#film .fm-cap .gh{color:transparent;text-shadow:none}
 @keyframes fmcur{50%{opacity:0}}
 #film .fm-slate{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#23272f;gap:14px;transition:opacity .9s}
 #film .fm-slate .yr{font-size:clamp(40px,7vw,104px);letter-spacing:.08em;font-weight:700;color:#3a404b}
@@ -145,10 +146,18 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
     let shotT = 0;
     const say = (text) => { if (!voice || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(plain(text)); u.lang = "ko-KR"; u.rate = film.voice_rate ?? 0.92; u.pitch = film.voice_pitch ?? 0.8; u.volume = 1;
       const v = speechSynthesis.getVoices().find((x) => /ko[-_]KR/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { /* 음성이 없는 브라우저 */ } };
+    // 두 줄을 차례로 타이핑 (2026-12-13 사용자: 둘째 줄이 효과 없이 한꺼번에 생겨 어색함) — 아직 안 나온 글자는 투명하게 자리만 잡아 줄이 흔들리지 않게
+    let typing = null;
     const type = (text, sub) => {
-      clearInterval(typer); const full = plain(text); let n = 0; cap.innerHTML = `<span class="tx"></span><span class="cur"></span>`; const tx = cap.querySelector(".tx");
-      typer = setInterval(() => { n++; tx.textContent = full.slice(0, n); if (audio && full[n - 1] && full[n - 1] !== " " && n % 2) audio.key();
-        if (n >= full.length) { clearInterval(typer); if (sub) { const sm = document.createElement("small"); sm.textContent = plain(sub); cap.append(sm); } } }, 1000 / (film.cps || 22));
+      clearInterval(typer); const a = plain(text), b = sub ? plain(sub) : "", gap = b ? 8 : 0, total = a.length + gap + b.length; let n = 0;
+      const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+      const line = (t, k, cur) => `${esc(t.slice(0, k))}${cur ? '<span class="cur"></span>' : ""}<span class="gh">${esc(t.slice(k))}</span>`;
+      const draw = () => { const k1 = Math.min(n, a.length), k2 = Math.max(0, n - a.length - gap), on2 = b && n > a.length + gap;
+        cap.innerHTML = line(a, k1, !on2) + (b ? `<small>${line(b, k2, on2)}</small>` : ""); };
+      typing = () => { n = total; draw(); clearInterval(typer); typing = null; };
+      draw();
+      typer = setInterval(() => { n++; draw(); const ch = n <= a.length ? a[n - 1] : b[n - a.length - gap - 1]; if (audio && ch && ch !== " " && n % 2) audio.key();
+        if (n >= total) { clearInterval(typer); typing = null; } }, 1000 / (film.cps || 22));
     };
     const setLive = (on) => { if (on === live) return; live = on; root.classList.toggle("live", on); onLive?.(on); audio?.sea(on); };
     function go(k) {
@@ -185,9 +194,9 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
     const opGo = () => { if (!op || op.cut) return; if (!ready || ready()) { op.go(); return; } op.wait(true); if (!opWait) opWait = setInterval(() => { if (!op) { clearInterval(opWait); return; } if (ready()) { clearInterval(opWait); op.go(); } }, 200); };
     const onKey = (e) => { if (done) return;
       if (!t0) { if (e.key === "Enter" || e.key === " ") { if (op) opGo(); else if (slate) begin(sound); } else if (e.key === "Escape") skipAll(); return; }
-      if (e.key === " " || e.key === "ArrowRight" || e.key === "Enter") go(i + 1); else if (e.key === "Escape") finish(); };
+      if (e.key === " " || e.key === "ArrowRight" || e.key === "Enter") { if (typing) typing(); else go(i + 1); } else if (e.key === "Escape") finish(); };
     window.addEventListener("keydown", onKey, true);
-    root.addEventListener("click", (e) => { e.stopPropagation(); if (!t0) { opGo(); return; } go(i + 1); });
+    root.addEventListener("click", (e) => { e.stopPropagation(); if (!t0) { opGo(); return; } if (typing) typing(); else go(i + 1); });
     root.querySelector(".fm-dot.tr")?.addEventListener("click", (e) => { e.stopPropagation(); skipAll(); });
     root.querySelector(".fm-dot.bl")?.addEventListener("click", (e) => { e.stopPropagation(); if (t0) go(i + 1); else opGo(); });
     // 날짜 판 (예전 첫 화면 — 첫 화면을 못 그리거나 film.opening: false 일 때): 해가 빠르게 넘어가다 멈춤 → 장소 → 들어가기
