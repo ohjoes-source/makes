@@ -29,7 +29,7 @@ const CSS = `
 #film .fm-tc{position:absolute;top:calc(9.5vh + 18px);right:34px;font-size:13px;letter-spacing:.18em;color:rgba(233,230,220,.72);text-shadow:0 0 6px #000}
 #film .fm-rec{position:absolute;top:calc(9.5vh + 18px);left:34px;font-size:13px;letter-spacing:.18em;color:rgba(233,230,220,.72);text-shadow:0 0 6px #000}
 #film .fm-cap{position:absolute;left:8vw;right:8vw;bottom:calc(9.5vh + 5vh);text-align:center;font-size:clamp(17px,2.05vw,30px);line-height:1.6;letter-spacing:.02em;text-shadow:0 0 12px #000,0 2px 3px #000;word-break:keep-all}
-#film .fm-cap small{display:block;margin-top:.5em;font-size:.62em;color:rgba(233,230,220,.74)}
+#film .fm-cap small{display:block;margin-top:.25em;font-size:1em;color:inherit}   /* 2026-12-13 사용자: 두 줄 모두 큰 글 */
 #film .fm-cap .cur{display:inline-block;width:.55em;height:1em;background:#e9e6dc;vertical-align:-.12em;margin-left:.1em;animation:fmcur .7s steps(1) infinite}
 @keyframes fmcur{50%{opacity:0}}
 #film .fm-slate{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#23272f;gap:14px;transition:opacity .9s}
@@ -74,6 +74,7 @@ const CSS = `
 #film.crt .fm-slate button{width:150px;height:150px;border-radius:50%;background:transparent;border:2px solid rgba(214,174,82,.9);color:rgba(240,206,120,.95);letter-spacing:.3em;font-size:13px;padding:0;box-shadow:0 0 24px rgba(214,174,82,.18),inset 0 0 18px rgba(214,174,82,.12);transition:background .3s}
 #film.crt .fm-slate button:hover{background:rgba(214,174,82,.12)}
 #film.crt .fm-slate a{display:none}
+#film .fm-dot,#film .fm-hint{display:none!important}   /* 모서리 금색 고리 · 오른쪽 아래 키 안내 숨김 (2026-12-13 사용자) — 클릭 · Space · Esc 는 그대로 */
 `;
 const plain = (s) => String(s || "").replace(/<[^>]+>/g, "");
 import { startOpening } from "./opening.js";
@@ -140,7 +141,7 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
     let vo = null, music = null;
     const sayFile = (src, s) => { try { vo?.pause(); vo = new Audio(url(src)); vo.volume = film.voice_volume ?? 1; vo.play().catch(() => { vo = null; say(s.text + (s.sub ? ". " + s.sub : "")); });
       const me = vo; vo.addEventListener("loadedmetadata", () => { if (closing || me !== vo || shots[i] !== s || !isFinite(me.duration)) return; const need = vo.duration + 1.3, left = (s.sec || 0) - (performance.now() - shotT) / 1000;
-        if (need > left) { clearTimeout(timer); timer = setTimeout(() => go(i + 1), need * 1000); } }); } catch { /* */ } };   // 말이 끝나기 전에 다음 숏으로 넘어가지 않게
+        if (film.auto === true && need > left) { clearTimeout(timer); timer = setTimeout(() => go(i + 1), need * 1000); } }); } catch { /* */ } };   // 말이 끝나기 전에 다음 숏으로 넘어가지 않게
     let shotT = 0;
     const say = (text) => { if (!voice || !window.speechSynthesis) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(plain(text)); u.lang = "ko-KR"; u.rate = film.voice_rate ?? 0.92; u.pitch = film.voice_pitch ?? 0.8; u.volume = 1;
       const v = speechSynthesis.getVoices().find((x) => /ko[-_]KR/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { /* 음성이 없는 브라우저 */ } };
@@ -157,14 +158,14 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
       if (s.live && !useLive && !s.img && !s.vid) return go(k + 1);                      // 세계가 아직 안 지어졌으면 실시간 숏은 건너뜀
       setLive(!!useLive);
       const el = document.createElement("div"); el.className = "fm-shot";
-      if (!useLive && s.vid) { const v = document.createElement("video"); v.src = url(s.vid); v.muted = true; v.loop = true; v.playsInline = true; v.autoplay = true; v.playbackRate = s.rate || 0.85; if (s.img) v.poster = url(s.img); el.append(v); v.play().catch(() => {}); }
+      if (!useLive && s.vid) { const v = document.createElement("video"); v.src = url(s.vid); v.muted = true; v.loop = s.loop === true;   /* 2026-12-13: 손으로 넘기므로 되감기(튀는 컷) 없이 끝 장면에서 멈춤 */ v.playsInline = true; v.autoplay = true; v.playbackRate = s.rate || 0.85; if (s.img) v.poster = url(s.img); el.append(v); v.play().catch(() => {}); }
       else if (!useLive && s.img) { const kb = s.kb || {}; el.innerHTML = `<img src="${url(s.img)}" alt="" style="--ox:${kb.ox ?? 50}%;--oy:${kb.oy ?? 45}%;--kbs:${kb.s ?? 1.14};--tx:${kb.tx ?? "-1.5%"};--ty:${kb.ty ?? "-1%"};--kb:${(s.sec || 12) + 4}s">`; }
       shotsEl.append(el); requestAnimationFrame(() => el.classList.add("on")); const old = curEl; curEl = el; if (old) { old.classList.remove("on"); setTimeout(() => old.remove(), 1000); }
       rec.textContent = `${film.reel || "REEL"} ${String(k + 1).padStart(2, "0")} / ${String(shots.length).padStart(2, "0")}${s.place ? " · " + s.place : ""}`;
       shotT = performance.now(); type(s.text, s.sub); try { vo?.pause(); } catch { /* */ }
       if (voice && s.voice) sayFile(s.voice, s); else say(s.text + (s.sub ? ". " + s.sub : ""));
       const len = plain(s.text).length + plain(s.sub).length * 0.7;
-      timer = setTimeout(() => go(k + 1), 1000 * (s.sec || Math.max(7, Math.min(16, 3.5 + len * 0.13))));
+      if (film.auto === true) timer = setTimeout(() => go(k + 1), 1000 * (s.sec || Math.max(7, Math.min(16, 3.5 + len * 0.13))));   // 2026-12-13 사용자: 늘 손으로 넘김 (film.auto: true 면 예전처럼)
     }
     function finish() {
       if (done || closing) return; closing = true; clearTimeout(timer); clearInterval(typer); try { speechSynthesis?.cancel(); } catch { /* */ }

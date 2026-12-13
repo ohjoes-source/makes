@@ -82,6 +82,11 @@ body.st-on .hud { opacity: 0 !important; }
 #story .st-diag text[font-style="italic"] { font-family: "MakesSerif", "Noto Serif KR", serif; }
 #story .st-diag .a { opacity: 0; animation: st-dga .7s ease var(--d, 0s) forwards; }
 #story .st-diag .dr { stroke-dasharray: 1; stroke-dashoffset: 1; animation: st-dgd var(--t, .8s) ease-in-out var(--d, 0s) forwards; }
+#story .st-card.diag.wide { justify-content: flex-start; align-items: flex-end; padding: 0; }
+#story .st-card.diag.wide .st-diag { left: 50%; top: 9vh; transform: translateX(-50%); width: min(90vw, 140vh); aspect-ratio: 1600 / 780; }
+#story .st-card.diag.wide .st-text { position: absolute; left: 5vw; right: 5vw; bottom: 5.5vh; flex: none; max-width: none; display: flex; align-items: baseline; gap: 2.6vw; }
+#story .st-card.diag.wide .st-main { font-size: clamp(20px, 1.9vw, 34px); white-space: nowrap; }
+#story .st-card.diag.wide .st-sub { font-size: clamp(13px, .95vw, 17px); margin: 0; }
 #story .st-card.diag.done .st-diag .a, #story .st-card.diag.done .st-diag .dr { animation-duration: .01s; animation-delay: 0s; }
 @keyframes st-dga { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes st-dgd { to { stroke-dashoffset: 0; } }
@@ -376,7 +381,7 @@ export function createStory({ data, base, hooks }) {
       return { el, end: Math.max(end, 0.5 + (c.items || []).length * 0.16 + 0.8) };
     }
     if (c.kind === "diagram") {                                              // 개념 다이어그램 (발표/다이어그램/*.svg — 선 · 부품이 차례로 나타남, 2026-12-13)
-      el.className = "st-card diag";
+      el.className = `st-card diag${c.wide ? " wide" : ""}`;
       el.innerHTML = `<div class="st-diag"></div><div class="st-text">${chap}<div class="st-main"></div>${c.sub ? '<div class="st-sub"></div>' : ""}</div>`;
       const host = el.querySelector(".st-diag");
       fetch(url(c.svg)).then((r) => (r.ok ? r.text() : "")).then((t) => { if (t.includes("<svg")) host.innerHTML = t.slice(t.indexOf("<svg")); }).catch(() => {});
