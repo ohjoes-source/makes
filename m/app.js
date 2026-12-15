@@ -474,28 +474,45 @@ if (!standalone()) {
 
 // ── 플랫폼 평면 미리보기 → 확정하면 출발 ──
 const pv = document.createElement("div"); pv.id = "mpv"; pv.setAttribute("role", "dialog"); platPg.append(pv);
+// 3D 미리보기 — 닫으면 그림판을 통째로 버림 (세계를 지을 때 메모리를 비워 둠)
+let pv3 = null, pvSeq = 0;
+const pvHost = document.createElement("div"); pvHost.className = "pv3";
+function closePv() { pvSeq++; pv.classList.remove("on"); pv3?.dispose(); pv3 = null; window.__pv3 = null; }
+async function loadPv3(p) {
+  const me = ++pvSeq, note = (t) => { const e = pv.querySelector(".pv3s"); if (e) { e.textContent = t; e.hidden = !t; } };
+  note("3D 불러오는 중"); pv3?.clear();
+  try {
+    const [m, buf] = await Promise.all([import("./platview.js"), window.__decoded(p.file)]);
+    if (me !== pvSeq) return;
+    const dat = JSON.parse(new TextDecoder().decode(buf));
+    pv3 ??= m.createPlatView(pvHost); window.__pv3 = pv3; pv3.set(dat.mesh); note("");
+  } catch (e) { if (me === pvSeq) { console.warn("[휴대폰] 플랫폼 3D", e); note("3D를 불러오지 못했어요"); } }
+}
 function openPlanPv(no) {
   const p = PLATS.find((x) => x.no === no); if (!p) return;
   const i = PLATS.indexOf(p);
   pv.innerHTML = `<div class="pvc">
-    <div class="pvh"><b>${p.no}번 플랫폼</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "플랫폼 타입"} · 1층 평면</small></div>
-    <div class="pvimg">${p.plan ? `<img src="${esc(p.plan)}" alt="${p.no}번 플랫폼 평면">` : p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : ""}</div>
+    <div class="pvh"><b>${p.no}번 플랫폼</b><small>${p.no === platNo ? "지금 고른 플랫폼" : p.baked ? "빛을 구운 실내" : "플랫폼 타입"}</small></div>
+    <div class="pvs">
+      <figure><div class="pvimg">${p.plan ? `<img src="${esc(p.plan)}" alt="${p.no}번 플랫폼 평면">` : p.thumb ? `<img src="${esc(p.thumb)}" alt="">` : ""}</div><figcaption>1층 평면</figcaption></figure>
+      <figure><div class="pvimg pvm"><span class="pv3s" role="status"></span></div><figcaption>3D, 끌어서 돌려 보세요</figcaption></figure>
+    </div>
     <div class="pvb">
       <button data-a="prev" ${i <= 0 ? "disabled" : ""} aria-label="이전 플랫폼">‹</button>
       <button data-a="close">다른 플랫폼 고르기</button>
       <button data-a="go" class="go">이 플랫폼으로 출발</button>
       <button data-a="next" ${i >= PLATS.length - 1 ? "disabled" : ""} aria-label="다음 플랫폼">›</button>
     </div></div>`;
-  pv.dataset.no = no; pv.classList.add("on");
+  pv.dataset.no = no; pv.querySelector(".pvm").prepend(pvHost); pv.classList.add("on"); loadPv3(p);
 }
 pv.addEventListener("click", (e) => {
   e.stopPropagation();
-  const b = e.target.closest("button[data-a]"); if (!b) { if (e.target === pv) pv.classList.remove("on"); return; }
+  const b = e.target.closest("button[data-a]"); if (!b) { if (e.target === pv) closePv(); return; }
   const no = +pv.dataset.no, i = PLATS.findIndex((x) => x.no === no);
-  if (b.dataset.a === "close") pv.classList.remove("on");
+  if (b.dataset.a === "close") closePv();
   else if (b.dataset.a === "prev" && i > 0) openPlanPv(PLATS[i - 1].no);
   else if (b.dataset.a === "next" && i < PLATS.length - 1) openPlanPv(PLATS[i + 1].no);
-  else if (b.dataset.a === "go") { pv.classList.remove("on"); tryLandscape(); start("ride", no); }
+  else if (b.dataset.a === "go") { closePv(); tryLandscape(); start("ride", no); }
 });
 
 // ── 동 스토리 (글 · 사진) ──
