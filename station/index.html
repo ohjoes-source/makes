@@ -135,6 +135,14 @@ h1 { font-size: 16px; font-weight: 600; margin: 0; text-wrap: balance; }
 }
 .lbl small { display: block; font: 11px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
 .lbl.deck { border-style: dashed; }
+/* 도면처럼 보기의 실 이름 = 평면 밖 양옆 + 연한 지시선 (2026-12-15 사용자: 실명이 공간을 가림) */
+.lbo { position: absolute; transform: translateY(-50%); font-size: 12px; line-height: 1.22; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+.lbo small { display: block; font: 10.5px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lbo.one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lbo.one small { display: none; }
+.lbo.l { text-align: right; } .lbo.deck { color: color-mix(in srgb, var(--ink) 72%, transparent); }
+.lbo.s { font-size: 10px; line-height: 1.15; } .lbo.s small { font-size: 9px; }
+#labels svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+#labels svg path { fill: none; stroke: var(--muted); stroke-opacity: .5; stroke-width: .9; } #labels svg circle { fill: var(--muted); fill-opacity: .8; }
 .lvl {
   position: absolute; transform: translate(0, -50%); white-space: nowrap; font-size: 12.5px; font-weight: 600;
   background: var(--accent); color: var(--accent-ink); padding: 3px 8px;
@@ -314,6 +322,10 @@ body.mwalk #mlandPanel { display: none !important; }   /* 걷는 동안 메뉴 �
   p.addEventListener("click", () => { const h = B.classList.toggle("mland-hide"); p.textContent = h ? "☰ 메뉴" : "‹"; p.setAttribute("aria-label", h ? "메뉴 펴기" : "메뉴 접기"); p.setAttribute("aria-expanded", String(!h)); kick(); });
   s.addEventListener("click", () => { const o = B.classList.toggle("mland-side"); s.textContent = o ? "실 목록 닫기" : "실 목록"; s.setAttribute("aria-expanded", String(o)); kick(); });
   const land = matchMedia("(orientation: landscape) and (max-height: 520px)"), on = (m, f) => (m.addEventListener ? m.addEventListener("change", f) : m.addListener(f));
+  // 평면 실 이름이 피할 자리 — 펼친 판의 폭(왼쪽 메뉴 + 손잡이 · 오른쪽 실 목록)과 떠 있는 단추 (qr_links.py LBL 이 씀, 2026-12-15)
+  window.__lblBox = () => { if (!land.matches) return null;
+    const q = (x) => document.querySelector(x), hd = q("header"), sd = q("#side"), l = B.classList.contains("mland-hide") ? 0 : (hd?.offsetWidth || 0) + 18, r = B.classList.contains("mland-side") ? (sd?.offsetWidth || 0) + 4 : 0;
+    return { l, r, avoid: [l ? null : p, r ? null : s, q("#mlinks")].filter(Boolean).map((e) => e.getBoundingClientRect()).filter((b) => b.width > 2) }; };
   on(land, kick); kick();
   // 햇빛을 켜 둔 채 열렸으면 끔 (단추를 뺐으므로)
   const sun = document.getElementById("tSun"); if (sun?.checked) { sun.checked = false; sun.dispatchEvent(new Event("change", { bubbles: true })); }
@@ -560,7 +572,7 @@ const $ = id => document.getElementById(id);
 
 let meta = null, model = null, B = null;
 const state = { cut: 'explode', draw: false, furn: true, lbl: true, obj: true, gap: 4, sun: { on: false, day: 172, t: 14 }, walk: null, ride: null, tour: null };
-window.__iv = { THREE, state, get model() { return model; }, get caps() { return capGroup; }, get meta() { return meta; }, get cam() { return cam; }, get controls() { return controls; }, get TR() { return TR; }, tourStart, tour(t) { if (!state.tour) tourStart(); state.tour.playing = false; state.tour.t = t; tourDraw(0); }, view(eye, target) { cam.position.set(...eye); controls.target.set(...target); controls.update(); render(); } };   // 디버그 손잡이
+window.__iv = { labelPad, THREE, state, get model() { return model; }, get caps() { return capGroup; }, get meta() { return meta; }, get cam() { return cam; }, get controls() { return controls; }, get TR() { return TR; }, tourStart, tour(t) { if (!state.tour) tourStart(); state.tour.playing = false; state.tour.t = t; tourDraw(0); }, view(eye, target) { cam.position.set(...eye); controls.target.set(...target); controls.update(); render(); } };   // 디버그 손잡이
 const ui = { sel: -1, hover: -1, fUse: null, fLevel: null, tint: false };
 function curCut() { return (state.walk || state.ride || state.tour) ? { kind: 'none' } : cutOf(state.cut); }   // 실 안에서 볼 때는 자르지 않음
 let gapCur = 0, animating = false;
@@ -833,6 +845,10 @@ function fitOrtho() {
   let halfW, halfH;
   if (c.kind === 'sec') { const along = c.sec.axis === 'u' ? size.z : size.x; halfW = along / 2 + 2; halfH = size.y / 2 + 1.5; }
   else { halfW = size.x / 2 + 2; halfH = size.z / 2 + 2; }
+  const bx = c.kind === 'plan' && state.draw && window.__lblBox?.();
+  if (bx && (bx.l || bx.r)) { const fw = w - bx.l - bx.r, k = Math.max((size.x + 3) / Math.max(60, fw - 2 * labelPad()), halfH * 2 / h), m = bx.l + fw / 2;
+    ortho.left = -m * k; ortho.right = (w - m) * k; ortho.top = h * k / 2; ortho.bottom = -h * k / 2; ortho.updateProjectionMatrix(); return; }
+  if (c.kind === 'plan' && state.draw) halfW = (size.x / 2 + 1.5) * w / Math.max(60, w - 2 * labelPad());      // 양옆에 실 이름 자리
   if (halfW / halfH > asp) halfH = halfW / asp; else halfW = halfH * asp;
   ortho.left = -halfW; ortho.right = halfW; ortho.top = halfH; ortho.bottom = -halfH;
   ortho.updateProjectionMatrix();
@@ -881,6 +897,27 @@ function setCamera() {
 }
 
 const tmpV = new THREE.Vector3();
+function labelPad() { const bx = window.__lblBox?.(), w = stage.clientWidth - (bx ? bx.l + bx.r : 0); if (window.__lblPad) return window.__lblPad; return Math.max(78, Math.min(190, w * (w < 620 ? 0.2 : 0.19))); }
+// 실 이름을 평면 밖 왼쪽 · 오른쪽 줄로 빼고 실 가운데까지 연한 지시선 — 위아래 차례는 실 자리 그대로, 선이 엇갈리면 이웃끼리 바꿈
+function placeOutside(list, w, h) {
+  let x0 = 1e9, x1 = -1e9; for (const x of [B.min.x - 0.9, B.max.x + 0.9]) for (const z of [B.min.z - 0.9, B.max.z + 0.9]) { tmpV.set(x, 0, z).project(cam); const sx = (tmpV.x + 1) / 2 * w; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); }
+  const bx = window.__lblBox?.() || { l: 0, r: 0, avoid: [] }, sm = w < 620 || h < 420, mid = (x0 + x1) / 2, wide = Math.max(60, Math.min(Math.max(x0 - bx.l, w - bx.r - x1) - 18, window.__lblPad ? 210 : 200)); list.sort((a, b) => a.x - b.x);
+  let L = list.filter(q => q.x < mid), R = list.filter(q => q.x >= mid); const lim = Math.max(Math.ceil(list.length * 0.6), 3);
+  while (L.length > lim) R.unshift(L.pop()); while (R.length > lim) L.push(R.shift());
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); labelsEl.appendChild(svg); const add = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); svg.appendChild(e); };
+  for (const [side, A] of [['l', L], ['r', R]]) {
+    const xe = side === 'l' ? Math.max(bx.l + wide + 4, Math.min(x0 - 12, w)) : Math.min(w - bx.r - wide - 4, Math.max(x1 + 12, 0)), k = side === 'l' ? 1 : -1; A.sort((a, b) => a.y - b.y);
+    for (const q of A) { const d = document.createElement('div'); d.className = `lbo ${side}${sm ? ' s' : ''}${q.deck ? ' deck' : ''}`; d.innerHTML = q.html; d.style.maxWidth = wide + 'px'; d.style[side === 'l' ? 'right' : 'left'] = (side === 'l' ? w - xe : xe) + 'px'; labelsEl.appendChild(d); q.el = d; q.h = d.offsetHeight + (sm ? 3 : 7); }
+    let yT = 6, yB = h - 6; { const ww = Math.max(0, ...A.map(q => q.el.offsetWidth)), a0 = side === 'l' ? xe - ww : xe, a1 = side === 'l' ? xe : xe + ww;
+      for (const o of bx.avoid) if (o.left < a1 + 4 && o.right > a0 - 4) { if ((o.top + o.bottom) / 2 < h / 2) yT = Math.max(yT, o.bottom + 4); else yB = Math.min(yB, o.top - 4); } }
+    // 자리가 모자라면(휴대폰) 면적 줄을 빼고 이름만 한 줄로
+    if (A.reduce((t, q) => t + q.h, 0) > yB - yT) for (const q of A) { q.el.classList.add('one'); q.h = q.el.offsetHeight + 1; }
+    const solve = () => { let y = yT; for (const q of A) { q.ly = Math.max(q.y, y + q.h / 2); y = q.ly + q.h / 2; } y = yB; for (let i = A.length - 1; i >= 0; i--) { const q = A[i]; q.ly = Math.min(q.ly, y - q.h / 2); y = q.ly - q.h / 2; } };
+    const cross = (a, b) => { const o = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]), a0 = [xe + k * 12, a.ly], a1 = [a.x, a.y], b0 = [xe + k * 12, b.ly], b1 = [b.x, b.y]; return o(a0, a1, b0) * o(a0, a1, b1) < 0 && o(b0, b1, a0) * o(b0, b1, a1) < 0; };
+    solve(); for (let n = 0, ch = true; ch && n < 24; n++) { ch = false; for (let i = 0; i + 1 < A.length; i++) if (cross(A[i], A[i + 1])) { [A[i], A[i + 1]] = [A[i + 1], A[i]]; solve(); if (cross(A[i], A[i + 1])) { [A[i], A[i + 1]] = [A[i + 1], A[i]]; solve(); } else ch = true; } }
+    for (const q of A) { q.el.style.top = q.ly + 'px'; add('path', { d: `M${xe + k * 4} ${q.ly}H${xe + k * 12}L${q.x} ${q.y}` }); add('circle', { cx: q.x, cy: q.y, r: sm ? 1.6 : 2.1 }); }
+  }
+}
 function placeLabels() {
   labelsEl.textContent = '';
   const c = curCut();
@@ -897,12 +934,14 @@ function placeLabels() {
   if (state.sun.on && sunGroup.userData.north) { const q = sunGroup.userData.north; put(q.x, q.y, q.z, '북', 'north'); }
   if (!state.lbl) return;
   if (c.kind === 'plan') {
-    const L = levelInfo(c.level);
+    const L = levelInfo(c.level), out = state.draw && cam.isOrthographicCamera ? [] : null;
     for (const r of meta.rooms) {
       if (r.level !== c.level) continue;
+      if (out) { tmpV.set(r.c[0], L.fl + 0.05, r.c[1]).project(cam); out.push({ x: (tmpV.x + 1) / 2 * w, y: (1 - tmpV.y) / 2 * h, deck: r.deck, html: `${r.name}` + (r.area ? `<small>${r.no ? r.no + ' · ' : ''}${(+r.area).toFixed(1)}㎡</small>` : '') }); continue; }
       const no = r.no ? r.no + ' · ' : '';
       put(r.c[0], L.fl + 0.05, r.c[1], `${r.name}` + (r.area ? `<small>${no}${(+r.area).toFixed(1)}㎡</small>` : ''), 'lbl' + (r.deck ? ' deck' : ''));
     }
+    if (out?.length) placeOutside(out, w, h);
     for (const ln of sectionLines.children) { const p = ln.userData.end; put(p.x, p.y, p.z, ln.userData.sec.id, 'sec'); }
   } else if (c.kind === 'explode') {
     for (const L of meta.levels) put(B.max.x + 0.8, L.fl + liftOf(L.i) + 1.0, B.max.z, `${L.i}층<small>${(L.name || '').split(' — ').pop()}</small>`, 'lvl');
