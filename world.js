@@ -337,6 +337,13 @@ export function shellGeometry(pieces) {
 // 주거동 (link_bridge/house.json 의 라이노 모양: 지역 좌표 x = 가는 방향, y = 왼쪽, z = 위 · 기준점 = 코어 가운데 날개 밑면)
 //   진입문 (주거동타입.3dm 의 'entry' 부재 — 오른쪽 면 양문 1,050 · 문턱 = 마루 + 0.635): 문턱 강철 판(레이어 '금속 레일 · 띠' 의 상자 하나 1.17 × 벽 두께 × 0.1)으로 문 자리를 찾음.
 //   g.userData.door { x (문 가운데 — 가는 방향 m) } → 발표 투어가 문을 B동 캐노피 앞에 세움 (tour.js resolveStops). 건넘판은 그리지 않음 (2026-11-26 사용자: 필요 없음).
+// 강철 문턱이 없는 문 (2026-12-14 — 플랫폼 10 자하A = '혀처럼 흘러나온 흰 문턱 · 틀 없는 흰 문'): 오른쪽 벽의 흰 문간 덩어리 (폭 0.9 ~ 1.8 · 두께 < 0.7 · 높이 1.8 ~ 2.6) — 문턱 윗면 = 밑 + 0.075 (문간 혀 두께)
+function portalOf(it) {
+  if (!/외장/.test(it.layer || "")) return null;
+  const v = it.v, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < v.length; i++) { const a = i % 3, q = v[i]; if (q < lo[a]) lo[a] = q; if (q > hi[a]) hi[a] = q; }
+  const ex = hi[0] - lo[0], ey = hi[1] - lo[1], ez = hi[2] - lo[2];
+  return ex >= 0.9 && ex <= 1.8 && ey < 0.7 && hi[1] < -2.5 && ez >= 1.8 && ez <= 2.6 ? { x: (lo[0] + hi[0]) / 2, y: lo[2] + 0.075, zi: -hi[1], zo: -lo[1], w: ex } : null;
+}
 function sillOf(it) {
   if (!/금속 레일/.test(it.layer || "")) return null;
   const v = it.v, n = v.length / 3;
@@ -370,14 +377,14 @@ export function houseObject(house) {
     const k = classOf(fake, lay);
     (byClass[/엘리베이터/.test(it.layer || "") ? k + "|cab" : k] ||= []).push({ it: lay === it.layer ? it : { ...it, layer: lay }, col });
   }
-  const M = mats(); let cabG = null;
+  const M = mats(); let cabG = null, portal = null;
   for (const [k0, list] of Object.entries(byClass)) { const [k, isCab] = k0.split("|");
     const pos = [], col = [], idx = [], kd = []; let n = 0;
     for (const { it, col: c } of list) {
       const kk = kindOf(it.layer, c, "house");
       const v = it.v; for (let i = 0; i < v.length; i += 3) { pos.push(v[i], v[i + 2], -v[i + 1]); col.push(c.r * COLOR_GAIN * 255, c.g * COLOR_GAIN * 255, c.b * COLOR_GAIN * 255); kd.push(kk); }
       for (const f of it.f) idx.push(f + n);
-      if (!g.userData.door) { const sg = sillOf(it); if (sg) g.userData.door = { x: (sg.lo[0] + sg.hi[0]) / 2, y: sg.hi[2], zi: -sg.hi[1], zo: -sg.lo[1], w: sg.hi[0] - sg.lo[0] }; }   // (y = 문턱 윗면 · zi 안쪽 · zo 바깥 — 둥지 역순 걷기가 이 문으로 들어감)
+      if (!g.userData.door) { const sg = sillOf(it); if (sg) g.userData.door = { x: (sg.lo[0] + sg.hi[0]) / 2, y: sg.hi[2], zi: -sg.hi[1], zo: -sg.lo[1], w: sg.hi[0] - sg.lo[0] }; else { const pg = portalOf(it); if (pg) portal ??= pg; } }   // (y = 문턱 윗면 · zi 안쪽 · zo 바깥 — 둥지 역순 걷기가 이 문으로 들어감)
       n += v.length / 3;
     }
     const geo = new THREE.BufferGeometry();
@@ -389,6 +396,7 @@ export function houseObject(house) {
     const m = new THREE.Mesh(ng, k === "paint" ? M.paintHouse : M[k]); m.castShadow = k !== "glass"; m.receiveShadow = true; m.name = `주거동 ${k}`;
     if (isCab) { if (!cabG) { cabG = new THREE.Group(); cabG.name = "주거동 승강기 칸"; g.add(cabG); } cabG.add(m); } else g.add(m);
   }
+  if (!g.userData.door && portal) g.userData.door = portal;   // (강철 문턱이 없으면 흰 문간으로)
   if (!g.children.length) {                 // 모양이 없으면 부위 상자
     const P = house.parts || {};
     for (const [nm, b] of Object.entries(P)) {

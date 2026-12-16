@@ -46,8 +46,8 @@
     const p = playing(), st = v.state.tour || v.state.ride, key = p + (st?.done ? "!" : ""); if (key !== was) { was = key; send({ play: p, done: !!st?.done }); }
   }, 150);
   // 평면의 긴 쪽을 창의 긴 쪽에 맞춤 (왼쪽 세로 창에서는 가로로 긴 평면을 세움 — 2026-12-12)
-  function lay() { const v = iv(), c = v.cam, t = v.controls?.target; if (!c?.isOrthographicCamera || !t) return; const B = new v.THREE.Box3(); v.model.traverse((o) => { if (o.isMesh && o.visible && !/__cap/.test(o.name)) { const b = new v.THREE.Box3().setFromObject(o); B.union(b); } }); if (B.isEmpty()) return;
-    const s = B.getSize(new v.THREE.Vector3()), m = B.getCenter(new v.THREE.Vector3()); const asp = innerWidth / Math.max(1, innerHeight); if ((s.z > s.x) === (asp < 1) || Math.max(s.x, s.z) < Math.min(s.x, s.z) * 1.15) return; let w = s.z / 2 + 1.5, h = s.x / 2 + 1.5; if (w / h > asp) h = w / asp; else w = h * asp;
+  function lay() { const v = iv(), c = v.cam, t = v.controls?.target; if (!c?.isOrthographicCamera || !t) return; const B = new v.THREE.Box3(); if (window.__planFix && v.box) B.copy(v.box); else v.model.traverse((o) => { if (o.isMesh && o.visible && !/__cap/.test(o.name)) { const b = new v.THREE.Box3().setFromObject(o); B.union(b); } }); if (B.isEmpty()) return;
+    const s = B.getSize(new v.THREE.Vector3()), m = B.getCenter(new v.THREE.Vector3()); const asp = innerWidth / Math.max(1, innerHeight); if ((s.z > s.x) === (asp < 1) || Math.max(s.x, s.z) < Math.min(s.x, s.z) * 1.15) return; let w = s.z / 2 + 1.5, h = s.x / 2 + 1.5; { const p = v.labelPad?.() || 0; if (p) w *= innerWidth / Math.max(60, innerWidth - 2 * p); } if (w / h > asp) h = w / asp; else w = h * asp;
     t.set(m.x, t.y, m.z); c.position.set(m.x, c.position.y, m.z); c.up.set(-1, 0, 0); c.lookAt(t); c.left = -w; c.right = w; c.top = h; c.bottom = -h; c.updateProjectionMatrix(); v.controls.update(); v.controls.dispatchEvent({ type: "change" }); }
   function go() { opened = false; if (iv().state.cut !== null) $("cut-none").click(); cur = null; ang = A0 - 0.5; aim(false); requestAnimationFrame(spin); }
   addEventListener("message", (e) => {

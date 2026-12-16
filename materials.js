@@ -92,14 +92,14 @@ export function procMaterial(kind, opts = {}) {
 // 유리: 보는 각이 낮을수록 불투명 · 밝게 (프레넬) — 투과 패스 없이 가볍게
 //   interior: false = 밤 '유리 너머 실내 불빛'(층 띠)을 안 그림 — 안을 실제로 지은 곳(다비치 로비 — landmarks.js, 2026-11-29)은 진짜 등 · 가구가 보이게, 조금 더 맑게
 //   glow = G동 '불빛' (gglow.js) — 안에 놓인 빛줄기를 유리가 받음
-export function glassMaterial({ interior = true, glow = null } = {}) {
+export function glassMaterial({ interior = true, glow = null, seen = null } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.16, 0.22, 0.24), roughness: 0.03, metalness: 0.0, transparent: true, opacity: interior ? 0.42 : 0.3,
     depthWrite: false, side: THREE.DoubleSide, envMapIntensity: interior ? 2.2 : 1.6 });
   m.onBeforeCompile = (sh) => {
-    shareUniforms(sh); if (glow) sh.uniforms.uGL = glow.uLine;
+    shareUniforms(sh); if (glow) sh.uniforms.uGL = glow.uLine; if (seen) sh.uniforms.uSeen = seen;
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGWP;")
       .replace("#include <project_vertex>", "#include <project_vertex>\n vGWP = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;");
-    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGWP; uniform float uNight; uniform float uLamp;\n" + (glow ? glow.glsl : ""))
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGWP; uniform float uNight; uniform float uLamp;\n" + (seen ? "uniform float uSeen;\n" : "") + (glow ? glow.glsl : ""))
       .replace("#include <opaque_fragment>", `
       float fres = pow( 1.0 - abs( dot( normalize( normal ), normalize( vViewPosition ) ) ), 4.0 );
       diffuseColor.a = mix( diffuseColor.a, 0.95, fres );
@@ -122,9 +122,15 @@ export function glassMaterial({ interior = true, glow = null } = {}) {
         outgoingLight += wc * lit * k * uLamp * ( 1.0 - fres );
         diffuseColor.a = max( diffuseColor.a, lit * uLamp * 0.75 );
       }
+      ${seen ? `{   // 방 안에서도 유리가 있는 것이 보이게 (2026-12-15 사용자): 엷은 막 + 비스듬히 볼수록 밝아지는 반사 + 보는 쪽을 따라 흐르는 넓은 빛결 (비치는 재질은 반사까지 투명도만큼 옅어져 거의 안 보였음)
+        vec3 rdW = normalize( vGWP - cameraPosition ), fnW = normalize( cross( dFdx( vGWP ), dFdy( vGWP ) ) ), rr = reflect( rdW, fnW );
+        float c1 = abs( dot( rdW, fnW ) ), fz = 0.04 + 0.96 * pow( 1.0 - c1, 5.0 ), q = dot( rr, vec3( 0.52, 1.15, 0.34 ) ) * 3.1 + dot( vGWP.xz, vec2( 0.11, 0.07 ) );
+        float st = smoothstep( 0.74, 0.80, sin( q ) ) * 0.75 + smoothstep( 0.90, 0.94, sin( q * 1.7 + 1.3 ) ) * 0.5;                 // 큰 빛결 둘
+        float day = 1.0 - 0.9 * uNight; vec3 sky = mix( uFogColor, vec3( 0.80, 0.90, 0.94 ), 0.5 ) * day + vec3( 0.95, 0.72, 0.48 ) * 0.22 * uNight;
+        float a2 = uSeen * ( 0.022 + 0.062 * st + 0.34 * fz ); outgoingLight = mix( outgoingLight, sky, a2 / max( a2 + diffuseColor.a, 1e-3 ) ); diffuseColor.a = a2 + diffuseColor.a * ( 1.0 - a2 ); }` : ""}
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => (glow ? "glass-glow" : interior ? "glass" : "glass-clear");
+  m.customProgramCacheKey = () => (seen ? "glass-seen" : glow ? "glass-glow" : interior ? "glass" : "glass-clear");
   return noEdge(m);
 }
 
@@ -290,6 +296,18 @@ export function archMaterial(variant = "dong", gi = null) {                     
                 float upF = smoothstep( 0.3, 0.9, NW.y ), dnF = smoothstep( 0.2, 0.9, -NW.y );
                 alb = vc * ( 0.985 + 0.02 * cloud ) * mix( vec3( 1.0 ), vec3( 1.04, 1.08, 1.08 ), upF * 0.55 ) * ( 1.0 - 0.12 * dnF );
                 gAR = 0.3 + 0.05 * opl + 0.07 * upF; gAM = 0.05; gAN = NW; gNS = 0.0; gAO = 1.0;
+              } else if ( K > 14.5 ) {                          // 15 흰 콘크리트 외장 판 (플랫폼 10 바깥 — 2026-12-15): 판 이음(유리 이음과 같은 자리) · 판마다 색 차 · 기포와 거푸집 결 · 윗선에서 흘러내린 빗물 자국 · 아래 끝 때
+                vec3 q = vLP; float ex = abs( q.x ) - 3.2, pid, jd;
+                if ( ex < 0.0 ) { float a = abs( q.x ); jd = min( abs( a - 1.2 ), 3.2 - a ); pid = ( a < 1.2 ? 1.0 : q.x > 0.0 ? 2.0 : 3.0 ) + ( q.z > 0.0 ? 10.0 : 0.0 ); }
+                else { vec2 c = vec2( ex, abs( q.z ) ); jd = min( min( c.x, c.y ), abs( c.x - c.y ) * 0.7071 ); pid = ( c.x > c.y ? 4.0 : 5.0 ) + ( q.z > 0.0 ? 10.0 : 0.0 ) + ( q.x > 0.0 ? 20.0 : 0.0 ); }
+                float px = length( fwidth( q ) ), dn = min( distance( vWP, cameraPosition ) / 60.0, 1.0 ), joint = mix( smoothstep( 0.004, 0.009 + px * 0.8, jd ), 1.0, smoothstep( 0.04, 0.16, px ) );
+                TS T = tri( 0.0, TP, TN, 2.71 ), T2 = tri( 0.0, TP * 1.0 + 7.3, TN, 0.9 );
+                float wu = q.x * 0.83 + q.z * 1.31, run = smoothstep( 0.42, 0.78, pnoise( vec2( wu * 3.1, q.y * 0.16 ) ) ) * ( 0.35 + 0.65 * pnoise( vec2( wu * 0.7 + 9.0, q.y * 0.5 ) ) );
+                float rain = run * max( exp( -max( -4.2 - q.y, 0.0 ) * 0.8 ), 0.8 * smoothstep( -6.3, -6.9, q.y ) * exp( -max( -6.6 - q.y, 0.0 ) * 0.9 ) ) * side, foot = ( 1.0 - smoothstep( -8.4, -7.9, q.y ) ) * side, blot = pnoise( q.xy * 0.9 + q.z * 1.1 ) * 0.6 + pnoise( q.zy * 2.6 + q.x ) * 0.4;
+                alb = vec3( 0.66, 0.65, 0.625 ) * ( 0.955 + 0.07 * aHash( vec2( pid, 3.0 ) ) ) * mix( 1.0, clamp( T.d, 0.72, 1.2 ), 0.85 ) * mix( 1.0, clamp( T2.d, 0.8, 1.15 ), 0.45 * ( 1.0 - dn ) ) * ( 0.94 + 0.12 * blot );
+                alb *= mix( vec3( 1.0 ), vec3( 0.74, 0.735, 0.72 ), rain * 0.85 ) * ( 1.0 - 0.16 * foot * ( 0.5 + blot ) ) * mix( 0.42, 1.0, joint );
+                vec3 sX = dFdx( P ), sY = dFdy( P ), r1 = cross( sY, NW ), r2 = cross( NW, sX ); float bh = ( T.d + 0.4 * T2.d ) * 0.006 + joint * 0.006, dt = dot( sX, r1 ); vec3 gr = sign( dt ) * ( dFdx( bh ) * r1 + dFdy( bh ) * r2 );   // 기포 · 결 · 이음의 요철 (움직이는 물체라 질감 노멀 대신 높이에서)
+                vec3 bn = abs( dt ) * NW - gr * ( 1.0 - smoothstep( 0.01, 0.05, px ) ); float bl = dot( bn, bn ); bool okN = bl > 1e-24 && bl < 1e12; gAN = okN ? bn / sqrt( bl ) : NW; gNS = okN ? 1.0 : 0.0; gAR = clamp( 0.45 + 0.5 * T.a.g, 0.6, 0.93 ); gAM = 0.0; gAO = mix( 1.0, T.a.r, 0.5 );
               } else if ( K > 13.5 ) {                          // 14 도킹 브릿지 = 용접 강판 (2026-12-09): 판 이음 · 볼트 줄 · 판이 살짝 우는 굴곡(반사가 일렁임) · 이음 밑 빗물 자국 / 걷는 윗면 = 미끄럼 막는 거친 도막
                 vec3 ax = normalize( cross( vec3( 0.0, 1.0, 0.0 ), TN ) + vec3( 1e-4, 0.0, 0.0 ) ), ay = cross( TN, ax ); float top = smoothstep( 0.75, 0.92, TN.y );
                 vec2 q = abs( TN.y ) > 0.75 ? TP.xz : vec2( abs( TN.x ) > abs( TN.z ) ? TP.z : TP.x, TP.y ), cs = vec2( 1.8, 1.2 ), g = q / cs, id = floor( g ), f = fract( g ), e = min( f, 1.0 - f ) * cs, fw2 = max( fwidth( q ), vec2( 1e-4 ) ); float px = max( fw2.x, fw2.y ), far = smoothstep( 0.03, 0.16, px );
@@ -385,7 +403,7 @@ export function archMaterial(variant = "dong", gi = null) {                     
         if ( uArchOn > 0.5 ) normal = normalize( ( viewMatrix * vec4( normalize( mix( normalize( vWN ) * ( gl_FrontFacing ? 1.0 : -1.0 ), gAN, gNS ) ), 0.0 ) ).xyz );`)
       .replace("#include <aomap_fragment>", `#include <aomap_fragment>
         reflectedLight.indirectDiffuse *= gAO; reflectedLight.indirectSpecular *= mix( 1.0, gAO, 0.5 );
-        ${gi ? "{ vec3 gE = uGiSky * vGi0.rgb + uGiLamp * vGi1.rgb; gE = mix( vec3( dot( gE, vec3( 0.3, 0.59, 0.11 ) ) ), gE, 0.5 ); gE *= mix( 1.8, 1.0, smoothstep( 0.04, 0.34, vGi1.a ) ); reflectedLight.indirectDiffuse = material.diffuseColor * gE * mix( 1.0, gAO, 0.6 ); reflectedLight.indirectSpecular *= clamp( 0.14 + 1.5 * vGi1.a + 0.25 * dot( vGi1.rgb, vec3( 0.33 ) ), 0.0, 1.0 ); }" : ""}
+        ${gi ? "{ vec3 gE = uGiSky * vGi0.rgb + uGiLamp * vGi1.rgb; gE = mix( vec3( dot( gE, vec3( 0.3, 0.59, 0.11 ) ) ), gE, 0.5 ); gE *= vKind > 14.5 ? 1.0 : mix( 1.8, 1.0, smoothstep( 0.04, 0.34, vGi1.a ) ); reflectedLight.indirectDiffuse = material.diffuseColor * gE * mix( 1.0, gAO, 0.6 ); reflectedLight.indirectSpecular *= clamp( 0.14 + 1.5 * vGi1.a + 0.25 * dot( vGi1.rgb, vec3( 0.33 ) ), 0.0, 1.0 ); }" : ""}
         #if defined( ARCH_HOUSE ) && ${gi ? 0 : 1}
           reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3( 1.0, 0.8, 0.58 ) * 0.2 * uInterior;     // 실내: 마루 · 벽에 튄 햇빛 대신
           reflectedLight.indirectSpecular *= 1.0 - 0.8 * uInterior;                                          // 실내에서는 하늘 반사를 줄임 (천장 밑 마루 · 벽이 하늘을 비추지 않게 — 반사는 화면 공간 반사가 맡음)
@@ -393,7 +411,7 @@ export function archMaterial(variant = "dong", gi = null) {                     
       .replace("#include <dithering_fragment>", `#include <dithering_fragment>
         if ( uCutFill > 0.0 && ! gl_FrontFacing && distance( vWP, uCutAt.xyz ) < uCutAt.w ) gl_FragColor.rgb = mix( gl_FragColor.rgb, uCutCol, uCutFill );   // 잘린 속 (근평면 단면 — 닫힌 덩어리의 뒷면)`);
   };
-  m.customProgramCacheKey = () => `arch5-${variant}${gi ? "-gi" : ""}`;
+  m.customProgramCacheKey = () => `arch7-${variant}${gi ? "-gi" : ""}`;
   return m;
 }
 export function paintMaterial() { return archMaterial("dong"); }

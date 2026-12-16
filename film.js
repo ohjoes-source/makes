@@ -122,6 +122,8 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
     const opc = film.opening, useOp = opc !== false && !(opc && opc.on === false) && !/[?&]op=0/.test((window.__MQ ?? location.search));   // 주소 ?op=0 = 예전 날짜 판
     let op = null;
     const shots = (film.shots || []).filter((s) => s && !s.off);
+    const VO = {};                                                            // 미리 받아 둔 나레이션
+    if (film.voice !== false) for (const s of shots) if (s.voice) { const o = new Audio(); o.preload = "auto"; o.src = url(s.voice); VO[s.voice] = o; }
     for (const s of shots) { if (s.img) { const im = new Image(); im.src = url(s.img); } if (s.vid) { const l = document.createElement("link"); l.rel = "preload"; l.as = "video"; l.href = url(s.vid); document.head.append(l); } }
     // closing = finish() 를 부른 뒤 (사라지는 1.1초 동안 포함): 그 뒤로는 어떤 숏도 다시 시작하지 않음.
     //   2026-11-27 고침 — 예전엔 사라지는 동안 누른 클릭 · Space, 또는 늦게 온 내레이션 길이(loadedmetadata)가 go() 를 다시 불러
@@ -140,7 +142,8 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
     };
     raf = requestAnimationFrame(frame);
     let vo = null, music = null;
-    const sayFile = (src, s) => { try { vo?.pause(); vo = new Audio(url(src)); vo.volume = film.voice_volume ?? 1; vo.play().catch(() => { vo = null; say(s.text + (s.sub ? ". " + s.sub : "")); });
+    const hush = (o) => { const v0 = o.volume, t = performance.now(); const f = () => { const u = (performance.now() - t) / 220; if (u >= 1) { o.pause(); return; } o.volume = v0 * (1 - u); requestAnimationFrame(f); }; f(); };   // 넘길 때 말이 뚝 끊기지 않게
+    const sayFile = (src, s) => { try { vo?.pause(); vo = VO[src] || new Audio(url(src)); delete VO[src]; vo.volume = film.voice_volume ?? 1; vo.play().catch(() => { vo = null; say(s.text + (s.sub ? ". " + s.sub : "")); });
       const me = vo; vo.addEventListener("loadedmetadata", () => { if (closing || me !== vo || shots[i] !== s || !isFinite(me.duration)) return; const need = vo.duration + 1.3, left = (s.sec || 0) - (performance.now() - shotT) / 1000;
         if (film.auto === true && need > left) { clearTimeout(timer); timer = setTimeout(() => go(i + 1), need * 1000); } }); } catch { /* */ } };   // 말이 끝나기 전에 다음 숏으로 넘어가지 않게
     let shotT = 0;
@@ -148,7 +151,7 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
       const v = speechSynthesis.getVoices().find((x) => /ko[-_]KR/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch { /* 음성이 없는 브라우저 */ } };
     // 두 줄을 차례로 타이핑 (2026-12-13 사용자: 둘째 줄이 효과 없이 한꺼번에 생겨 어색함) — 아직 안 나온 글자는 투명하게 자리만 잡아 줄이 흔들리지 않게
     let typing = null;
-    const type = (text, sub) => {
+    const type = (text, sub, vt) => {                                          // vt = 나레이션이 있을 때 [첫 줄 처음 · 끝(, 둘째 줄 처음 · 끝)] 초 — 말하는 속도로 글이 쳐짐 (2026-12-16)
       clearInterval(typer); const a = plain(text), b = sub ? plain(sub) : "", gap = b ? 8 : 0, total = a.length + gap + b.length; let n = 0;
       const esc = (t) => t.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
       const line = (t, k, cur) => `${esc(t.slice(0, k))}${cur ? '<span class="cur"></span>' : ""}<span class="gh">${esc(t.slice(k))}</span>`;
@@ -156,6 +159,8 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
         cap.innerHTML = line(a, k1, !on2) + (b ? `<small>${line(b, k2, on2)}</small>` : ""); };
       typing = () => { n = total; draw(); clearInterval(typer); typing = null; };
       draw();
+      if (vt) { const at = (t) => (t < vt[0] ? 0 : t < vt[1] || !b ? Math.ceil(a.length * Math.min(1, (t - vt[0]) / (vt[1] - vt[0]) * 1.04)) : t < vt[2] - 0.15 ? a.length : a.length + gap + Math.ceil(b.length * Math.min(1, Math.max(0, (t - vt[2] + 0.15) / (vt[3] - vt[2]) * 1.04)))), tS = performance.now();
+        typer = setInterval(() => { const wall = (performance.now() - tS) / 1000, t = vo && vo.currentTime > 0 ? (vo.ended ? 999 : vo.currentTime) : wall > 1.5 ? wall - 1.5 : 0; const m = Math.min(total, Math.max(n, at(t))); if (m !== n) { n = m; draw(); } if (n >= total) { clearInterval(typer); typing = null; } }, 40); return; }
       typer = setInterval(() => { n++; draw(); const ch = n <= a.length ? a[n - 1] : b[n - a.length - gap - 1]; if (audio && ch && ch !== " " && n % 2) audio.key();
         if (n >= total) { clearInterval(typer); typing = null; } }, 1000 / (film.cps || 22));
     };
@@ -171,20 +176,21 @@ export function playFilm({ film, url, ready, onLive, loadText, onClosing }) {
       else if (!useLive && s.img) { const kb = s.kb || {}; el.innerHTML = `<img src="${url(s.img)}" alt="" style="--ox:${kb.ox ?? 50}%;--oy:${kb.oy ?? 45}%;--kbs:${kb.s ?? 1.14};--tx:${kb.tx ?? "-1.5%"};--ty:${kb.ty ?? "-1%"};--kb:${(s.sec || 12) + 4}s">`; }
       shotsEl.append(el); requestAnimationFrame(() => el.classList.add("on")); const old = curEl; curEl = el; if (old) { old.classList.remove("on"); setTimeout(() => old.remove(), 1000); }
       rec.textContent = `${film.reel || "REEL"} ${String(k + 1).padStart(2, "0")} / ${String(shots.length).padStart(2, "0")}${s.place ? " · " + s.place : ""}`;
-      shotT = performance.now(); type(s.text, s.sub); try { vo?.pause(); } catch { /* */ }
-      if (voice && s.voice) sayFile(s.voice, s); else say(s.text + (s.sub ? ". " + s.sub : ""));
+      shotT = performance.now(); { const o = vo; vo = null; if (o) hush(o); }
+      if (voice && s.voice) sayFile(s.voice, s); type(s.text, s.sub, voice && s.voice ? s.voice_t : null); if (!(voice && s.voice)) say(s.text + (s.sub ? ". " + s.sub : ""));
       const len = plain(s.text).length + plain(s.sub).length * 0.7;
       if (film.auto === true) timer = setTimeout(() => go(k + 1), 1000 * (s.sec || Math.max(7, Math.min(16, 3.5 + len * 0.13))));   // 2026-12-13 사용자: 늘 손으로 넘김 (film.auto: true 면 예전처럼)
     }
     function finish() {
       if (done || closing) return; closing = true; clearTimeout(timer); clearInterval(typer); try { speechSynthesis?.cancel(); } catch { /* */ }
       op?.dispose(); op = null; try { onClosing?.(); } catch { /* */ }   // 사라지기 시작할 때 다음 화면(이야기 첫 카드)을 밑에 깔아 둠 — 예전엔 1.1초 동안 3D 세계가 잠깐 비쳤음 (2026-12-13 사용자: 그 장면 삭제)
-      root.classList.add("out"); root.style.pointerEvents = "none"; audio?.stop(); try { vo?.pause(); } catch { /* */ }
+      root.classList.add("out"); root.style.pointerEvents = "none"; audio?.stop(); if (vo) hush(vo);
       if (music) { const m = music, v0 = m.volume, tF = performance.now(); const fade = () => { const u = (performance.now() - tF) / 1100; if (u >= 1) { m.pause(); return; } m.volume = v0 * (1 - u); requestAnimationFrame(fade); }; fade(); }
       setTimeout(() => { done = true; cancelAnimationFrame(raf); setLive(false); root.remove(); st.remove(); window.removeEventListener("keydown", onKey, true); resolve(); }, 1150);
     }
     function begin(withSound) {
-      if (t0) return; voice = withSound && film.voice !== false; if (withSound) { audio = makeAudio(); audio?.start(); if (film.music) { try { music = new Audio(url(film.music)); music.loop = true; music.volume = film.music_volume ?? 0.32; music.play().catch(() => { music = null; }); } catch { /* */ } } }
+      if (t0) return; voice = film.voice !== false;                                  // 나레이션은 영사기 효과음(film.sound)과 따로 (2026-12-16: 효과음 없이 나레이션만)
+      if (withSound) { audio = makeAudio(); audio?.start(); if (film.music) { try { music = new Audio(url(film.music)); music.loop = true; music.volume = film.music_volume ?? 0.32; music.play().catch(() => { music = null; }); } catch { /* */ } } }
       if (slate) { const s = slate; s.style.opacity = 0; setTimeout(() => s.remove(), 950); }
       t0 = performance.now(); $(".fm-hint").textContent = "클릭 · SPACE 다음   ESC 건너뛰기"; go(0);
     }

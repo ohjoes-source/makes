@@ -24,6 +24,7 @@ import { createDongSplit } from "./dongsplit.js";
 import { createDongOpen } from "./dongopen.js";
 import { createDockWalk } from "./dockwalk.js";
 import { createResident } from "./resident.js";
+import { createPlateCross } from "./platecross.js";
 import { createPlanCard } from "./plancard.js";
 import { createNationwide } from "./nationwide.js";
 import { fixCrowd } from "./crowdfix.js";
@@ -92,22 +93,22 @@ if (["msaa", "none"].includes(new URLSearchParams((window.__MQ ?? location.searc
 
 const QUALITY = {
   // MSAA 는 TAA 와 함께라 2 로 (4 → 2: 1080p 에서 GPU 1ms 덜, 2026-11-26 FPS 점검)
-  high: { name: "높음", maxScale: Math.min(window.__MOBILE ? 1.6 : 1.25, devicePixelRatio || 1), shadow: 4096, samples: 2, bloom: 0.055, ao: 0.85 },
-  mid: { name: "보통", maxScale: window.__MOBILE ? 1.2 : 0.9, shadow: 2048, samples: window.__MOBILE ? 0 : 2, bloom: 0.05, ao: 0.8 },
-  low: { name: "낮음", maxScale: window.__MOBILE ? 1 : 0.7, shadow: 2048, samples: 0, bloom: 0.045, ao: 0, refl: false },
+  high: { name: "높음", maxScale: Math.min(window.__MOBILE ? 2.2 : 1.25, devicePixelRatio || 1), shadow: 4096, samples: window.__MOBILE ? 0 : 2, bloom: 0.055, ao: 0.85 },
+  mid: { name: "보통", maxScale: window.__MOBILE ? 1.7 : 0.9, shadow: 2048, samples: window.__MOBILE ? 0 : 2, bloom: 0.05, ao: 0.8 },
+  low: { name: "낮음", maxScale: window.__MOBILE ? 1.25 : 0.7, shadow: 2048, samples: 0, bloom: 0.045, ao: 0, refl: false },
 };
 let quality = QUALITY[Q.get("q")] ? Q.get("q") : "high";
-let scale = QUALITY[quality].maxScale;
+const M_START = { low: 0.95, mid: 1.25, high: 1.6 }; let scale = window.__MOBILE ? M_START[quality] : QUALITY[quality].maxScale;
 let fps = null, cpuMs = 0;
 // 화소 예산 (2026-12-03 FPS 점검 — 3440×1440 모니터에서 한 장 15ms): 안쪽 렌더 화소 수를 PX_BUDGET 까지만 (그 위는 TAA · 선명도로 키워 보여 줌).
 //   1920×1080 · 2560×1440 은 거의 그대로(100% · 95%), 3440×1440 = 82%, 4K = 63%. 주소 ?px=<백만 화소> (0 = 제한 없음).
 const PX_BUDGET0 = Q.get("px") != null ? +Q.get("px") * 1e6 : 2.9e6;
-const pxCap = () => { const a = view.clientWidth * view.clientHeight, PX_BUDGET = window.__MOBILE ? ({ low: 0.55, mid: 0.9, high: 1.5 }[quality] || 0.55) * 1e6 : PX_BUDGET0; return PX_BUDGET > 0 && a > 0 ? Math.sqrt(PX_BUDGET / a) : 9; };
+const pxCap = () => { const a = view.clientWidth * view.clientHeight, PX_BUDGET = window.__MOBILE ? ({ low: 0.6, mid: 1.05, high: 1.8 }[quality] || 0.6) * 1e6 : PX_BUDGET0; return PX_BUDGET > 0 && a > 0 ? Math.sqrt(PX_BUDGET / a) : 9; };
 let resizeHook = null;
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
   scale = Math.min(scale, pxCap());
-  renderer.setSize(w, h, false);
+  { const d = window.__MOBILE ? window.__mDpr(quality) : 1, k = w + 'x' + h + '@' + d; if (!window.__MOBILE || k !== window.__mCanvas) { window.__mCanvas = k; renderer.setPixelRatio(d); renderer.setSize(w, h, false); } }
   post.setSize(w * scale, h * scale);
   resizeHook?.(w * scale * h * scale);
   camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
@@ -493,7 +494,9 @@ async function boot() {
   }
   // 빛을 구운 플랫폼 (platform.js): 처음 타입 = 고른 확정 주거동이 구운 것이면 그것, 아니면 첫째. 투어 중 G동 · I동에서 다른 타입으로 바꿈
   const plat = createPlatform({ house, urls: man.platforms || {}, sound: { ding: () => sound?.ding?.() }, log });
-  const PLAT0 = plat.types.find((t) => (man.house?.confirmed?.label || "").includes(t)) || plat.types[0] || null, PLATS = PLAT0 ? [PLAT0, ...plat.types.filter((t) => t !== PLAT0)] : [];
+  //   (2026-12-14 사용자: 플랫폼 10 = 자하A 로 시작) 첫 플랫폼 = 고른 확정 주거동이 구운 것이면 그것, 아니면 자하A(server.py 차례의 첫째). 나머지는 늘 사각 · 이토B · 원형 (이동 대본이 그 모양에 맞춰져 있음)
+  const lab0 = (man.house?.confirmed?.label || "").replace(/[\s_]/g, ""), PLAT0 = plat.types.find((t) => lab0.includes(t)) || plat.types[0] || null,
+    PLATS = PLAT0 ? [PLAT0, ...["사각", "이토B", "원형"].filter((t) => t !== PLAT0 && plat.types.includes(t))] : [];   // 2026-12-15 사용자: D → I 가 같은 플랫폼이라 설명이 겹침 → 네 가지 (둘째 사각 G → D · 셋째 이토B(플랫폼 21) D → I · 넷째 원형 I → C)
   const platJob = PLAT0 && Q.get("plat") !== "0" ? plat.swap(PLAT0) : Promise.resolve(false);
   // 이동 카메라가 나무 · 전봇대를 뚫지 않게 (물리에 없는 것들) — 8m 칸
   let softCells = null;
@@ -502,7 +505,7 @@ async function boot() {
       for (const [x, y, z, h, w] of veg.spotsAll || []) add(x, z, w * 0.5 + 0.8, y + h + 0.6); for (const q of [...(life.stats?.poleAt || []), ...(life.stats?.lampAt || [])]) { const x = q.x ?? q[0], z = q.z ?? q[1]; add(x, z, 1.4, (field.at(x, z) ?? 0) + 11); } }
     const i = Math.floor(p.x / 8), j = Math.floor(p.z / 8); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const q of softCells.get(`${i + a},${j + b}`) || []) if (p.y < q[3] && (q[0] - p.x) ** 2 + (q[1] - p.z) ** 2 < q[2] * q[2]) return true; return false;
   }
-  const tour = createTour({ path, stops, text, camera, house, hm: hmAll, dongInfo, sea: SEA, hud, sunDir: () => env.state.sunDir , depotLine: man.depot_in, depotMouth: man.depot_mouth, rayHit: (...a) => phys?.rayHit(...a) ?? window.__mray?.(...a) ?? null, soft: (p) => softHit(p), onStop: (sp, k) => SH.onStop?.(sp, k), onFly: (i, u, L) => flyFx(i, u, L)});
+  const tour = createTour({ path, stops, text, camera, house, plat0: PLAT0, plats: PLATS, hm: hmAll, dongInfo, sea: SEA, hud, sunDir: () => env.state.sunDir , depotLine: man.depot_in, depotMouth: man.depot_mouth, rayHit: (...a) => phys?.rayHit(...a) ?? window.__mray?.(...a) ?? null, soft: (p) => softHit(p), onStop: (sp, k) => SH.onStop?.(sp, k), onFly: (i, u, L) => flyFx(i, u, L)});
   plat.onSwap = (n) => tour.resetEnds?.(n);
   const phEdit = { update() {}, active: () => false, cancel() {} };   // (사진 각도 잡기 J 는 뺌 — 2026-12-12 사용자. 잡아 둔 각도는 발표.json 그대로, 도구는 photoedit.js 에 남음)
   const dongOpen = createDongOpen({ scene, camera, dongIn: () => dongIn, tour, post, fog: env.U.uFogColor.value, hm: hmAll });   // 실제 건물이 그 자리에서 층층이 열림
@@ -535,7 +538,7 @@ async function boot() {
   let life = null;                                                          // 마을 생활: 실제 도로 · 전봇대 · 차 · 사람 · 시장 상인
   try { setLoad(0.9, "마을 사람 · 차"); life = await createLife({ scene, man, field, phys, sea: SEA, osmUrl: "/data/발표/osm.json", hmAll, camera, ground: groundAll, log, posts: groundPosts, lots: [...lotsFound, ...pav.lots], lamps0: pav.lamps, lane: laneNear, laneFix: text.lanes?.fix || [] }); }
   catch (e) { console.warn("[발표] 마을 생활을 못 만듦", e); }
-  let shrubs = null; try { shrubs = await createShrubs({ edges: life?.shrubEdge || [], bush: veg?.bush, log }); if (shrubs) { scene.add(shrubs); window.__shrubs = shrubs.userData.stats; } } catch (e) { console.warn("[발표] 길가 관목을 못 만듦", e); }   // (24차 — 보도 바깥 회양목 울타리 · 콘크리트 화단)
+  let shrubs = null; try { shrubs = await createShrubs({ noTree: (() => { const c = text.story?.start?.cam; if (!c) return null; const dx = c.target[0] - c.eye[0], dz = c.target[2] - c.eye[2], L = Math.hypot(dx, dz); return (x, z) => { const a = ((x - c.eye[0]) * dx + (z - c.eye[2]) * dz) / L, b = Math.abs((x - c.eye[0]) * dz - (z - c.eye[2]) * dx) / L; return a > -6 && a < L + 14 && b < 14; }; })(), /* 시작 투시도 앞을 가리는 향나무 없음 */ edges: life?.shrubEdge || [], bush: veg?.bush, log }); if (shrubs) { scene.add(shrubs); window.__shrubs = shrubs.userData.stats; } } catch (e) { console.warn("[발표] 길가 관목을 못 만듦", e); }   // (24차 — 보도 바깥 회양목 울타리 · 콘크리트 화단)
   const sandJob = osmJob.then((o) => { if (!o) return; const n = field.paintSand((o.areas || []).filter((a) => a.v === "beach").map((a) => a.pts)); log(`해변 모래 (OSM) ${n}칸`); }).catch(() => {});
   if (text.lots?.auto) osmJob.then((o) => {                               // (Makes는 0곳인데 1.2초가 들어 끔 — 발표.json lots.auto 로 켬) 주차장: OSM 찻길(주차장 안 길 service 빼고) 가운데서 폭 절반 + 9m 안은 빼고 찾음 — 넓은 교차로 · 길 어귀
     const segs = []; for (const r of (o?.roads || [])) { if (r.t === "service") continue; const hw = (r.w || 6) / 2 + 9; for (let k = 0; k + 1 < r.pts.length; k++) segs.push([r.pts[k][0], -r.pts[k][1], r.pts[k + 1][0], -r.pts[k + 1][1], hw]); }
@@ -731,6 +734,7 @@ async function boot() {
     tour: ["<kbd>Space</kbd> 다음", "<kbd>←</kbd> 이전", "<kbd>P</kbd> 멈춤", "<kbd>1</kbd>–<kbd>9</kbd> 동으로", "<kbd>Enter</kbd> 층 분해", "<kbd>V</kbd> 내부 영상", "<kbd>X</kbd> 도면처럼 보기", "<kbd>E</kbd> 체험하기", "<kbd>M</kbd> 메뉴", "<kbd>T</kbd> 시간"],
     start: ["<kbd>클릭</kbd> · <kbd>Space</kbd> 걷기 시작", "<kbd>M</kbd> 메뉴", "<kbd>T</kbd> 시간", "<kbd>F</kbd> 전체 화면"],
   };
+  { const D = ["<kbd>Y</kbd> 유토피아", "<kbd>O</kbd> 지도", "<kbd>J</kbd> 플랫폼 단면"]; KEYS.tour.push(...D); KEYS.walk.push(...D); }   // 설명 자료 (openDeck)
   KEYS.walk.push("<kbd>I</kbd> 동 안으로", "<kbd>R</kbd> 기억 장면", "<kbd>N</kbd> 나의 Space", "<kbd>K</kbd> 이 화면을 시작 투시도로", "<kbd>G</kbd> 설정", "<kbd>Z</kbd> 흑백");
   const menu = document.getElementById("menu");
   menu.querySelector("h1").textContent = text.title || man.name; menu.querySelector("h2").textContent = text.subtitle || "";
@@ -763,14 +767,14 @@ async function boot() {
     tour.setSilent(m === "walk" || m === "menu" || m === "story" || m === "start" || m === "exp" || (m === "ride" && ride.unit && !ride.unit.main));
     if (m !== "tour") phEdit?.cancel();
     const far = m === "tour" || m === "menu";
-    camera.near = far ? 1.5 : 0.25; camera.far = far ? 20000 : 12000; camera.fov = far ? 42 : m === "start" || m === "story" ? (startCam?.fov || 50) : (m === "walk" && window.__fovWalk) || 68; camera.updateProjectionMatrix(); window.__mode = m;
+    camera.near = far || (m === "start" && startLook.base) ? 1.5 : 0.25; camera.far = far || (m === "start" && startLook.base) ? 20000 : 12000;   /* 시작 장면 = 투어와 같은 거리 · 그림자 나눔 (출발하는 순간 0.2초 멈추고 그림자가 바뀌던 것) */ camera.fov = far ? 42 : m === "start" || m === "story" ? (startCam?.fov || 50) : (m === "walk" && window.__fovWalk) || 68; camera.updateProjectionMatrix(); window.__mode = m;
     tour.setPhoto(m === "tour");                                             // 원래 장소 사진 겹침 · 사진 카메라는 발표 투어(그 동 설명)에서만
     if (m !== "story" && m !== "start" && post.opts.sketch > 0 && !sketchTween) post.opts.sketch = 0;
     if (m !== "start") hideStartPrompt();
     if (m === "walk" && prev !== "walk") { if (prev === "ride" && ride.unit) exitRide(); else if (prev === "start") player.fromCamera(camera); else spawnWalk(); }
     if (m === "ride") { if (!ride.unit) boardUnit(units[0]); lockPtr(); }
     if (m === "ride" && ride.unit?.main && plat.ready()) { plat.start(); } else if (m !== "ride") { plat.stop(); if (m !== "exp" && !plat.walk.anim) plat.setLift({ y: 0, low: 0, top: 0 }); }
-    if (m === "tour") { ride.unit = null; if (prev === "walk" || prev === "ride" || (prev === "menu" && t > 1)) tour.jump(0); if (document.pointerLockElement) document.exitPointerLock(); }
+    if (m === "tour") { ride.unit = null; if (window.__keepTour) window.__keepTour = false; else if (prev === "walk" || prev === "ride" || (prev === "menu" && t > 1)) tour.jump(0); if (document.pointerLockElement) document.exitPointerLock(); }
     if (m === "menu") { ride.unit = null; if (document.pointerLockElement) document.exitPointerLock(); }
     const msg = { walk: "걸어서 둘러보기 — 화면을 누르면 마우스로 둘러봅니다", ride: `플랫폼 투어 — ${RIDE_VIEWS[ride.view]}`, tour: window.__MOBILE ? "" : "발표 투어" }[m];
     if (msg) hud.toast(msg, 2200);
@@ -786,7 +790,18 @@ async function boot() {
     player.placeAt(P0.x + side.x * 20, P0.z + side.z * 20, null, Math.atan2(-F0.x, -F0.z));
   }
   // ── 시작 투시도 (이야기 끝 자리 — B동 '둥지'): 발표.json story.start.cam, 없으면 눈높이에서 동이 잘 보이고 햇빛 받는 면 쪽을 고름 ──
-  let startCam = null, storyLive = false, sketchTween = null;
+  let startCam = null, storyLive = false, sketchTween = null, drawT0 = 0;
+  // 시작 장면(둥지)의 빛: 해 = 사용자가 짚은 자리(2026-12-16 — 코어 왼쪽 · 플랫폼 지붕 위), 빛줄기 · 번짐 · 빛 튐을 올리고 이동하면서 원래대로 (해 자리는 그대로 둠 — 이어지는 동 설명과 같은 빛)
+  const startLook = { k: 0, to: 0, base: null, cfg: () => ({ sun: [-0.8, 0.336, 0.498], ...(text.story?.start?.look || {}) }),
+    begin() {
+      const c = this.cfg(), d = new THREE.Vector3(...c.sun).normalize();
+      if (!env.state.p.night) { const el = THREE.MathUtils.radToDeg(Math.asin(d.y)), az = (THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) + 360) % 360; env.state.elOff = el - env.state.p.el; env.state.azOff = az - env.state.p.az; env.setPreset(env.state.preset); }
+      if (c.cloud) env.state.cloudBase = new THREE.Vector2(c.cloud[0] - t * 7.0, c.cloud[1] - t * 2.4);
+      const o = post.opts; this.base = { rays: o.rays, flare: o.flare, gi: o.gi, bloom: o.bloom, halation: o.halation, ao: o.ao, exposure: o.exposure, vignette: o.vignette, look: o.look, split: o.split, saturation: o.saturation, contrast: o.contrast, ghost: o.ghost ?? 1, nearBlur: o.nearBlur || 0, warm: 0, aeOutK: o.aeOutK ?? 1 }; veg.grassRad?.(c.grass); this.k = this.to = 1; this.apply();
+    },
+    apply() { const b = this.base; if (!b) return; const c = this.cfg(), m = c.post || {}; for (const n of Object.keys(b)) post.opts[n] = b[n] * (1 - this.k) + (m[n] ?? b[n]) * this.k; U.uLawn.value = (c.lawn ?? 0) * this.k; if (c.lamp && !env.state.p.night) U.uLamp.value = Math.max(U.uNight.value, env.state.gloom || 0, c.lamp * this.k); if (c.wet && !(settings?.state?.weather === "rain" || settings?.state?.weather === "storm")) U.uWet.value = c.wet * this.k; if (this.k <= 0) { this.base = null; veg.grassRad?.(0); } },
+    step(dt) { if (!this.base) return; if (this.k !== this.to) { this.k = this.to > this.k ? Math.min(this.to, this.k + dt / 2) : Math.max(this.to, this.k - dt / 3.6); this.apply(); } },
+  };
   function startView() {
     const sp = text.story?.start || {}, c = sp.cam;
     if (c?.eye && c?.target) return { eye: new THREE.Vector3(...c.eye), target: new THREE.Vector3(...c.target), fov: c.fov || 50 };
@@ -854,21 +869,26 @@ async function boot() {
   bwBtn.addEventListener("click", (e) => { e.stopPropagation(); toggleBW(); });
   SH.toStart = async () => {
     startCam = startView(); if (!startCam) return false;
-    storyLive = true; post.opts.sketch = 1; setMode("start"); placeStartCam(0);
-    await frame(); await frame();
+    if (text.story?.start?.cons) post.opts.sketchCons = text.story.start.cons;                         // 처음 잡는 선 (화면 가운데 기준 · 세로 = 1)
+    drawT0 = 0; storyLive = true; post.opts.sketch = 1; post.opts.sketchDraw = 0; startLook.begin(); setMode("start"); placeStartCam(0);
+    { const i = stops.findIndex((x) => x.dong === (text.story?.start?.dong || "B") && x.station); await tour.prepPhoto(i).catch?.(() => {}); resident?.warmUp?.(); }   // 다음 움직임에서 멈칫하지 않게 지금(화면이 가려진 동안) 미리
+    { const ph = stops.find((x) => x.dong === (text.story?.start?.dong || "B") && x.station)?.photo; if (ph?.eye) { const c0 = startCam; startCam = { eye: new THREE.Vector3(...ph.eye), target: new THREE.Vector3(...ph.target), fov: c0.fov }; const sp0 = stops.find((x) => x.photo === ph); const kb = document.getElementById("keys"), k0 = kb.innerHTML; document.body.classList.remove("start"); kb.innerHTML = (KEYS.tour || []).join(" · "); hud.card(sp0); hud.progress?.(sp0.s / path.L, stops, path.L, stops.indexOf(sp0), -1); tour.photoGhost(true); for (let i = 0; i < 24; i++) await frame(); hud.card(null); tour.photoGhost(false); kb.innerHTML = k0; document.body.classList.add("start"); startCam = c0; } }   // (닿을 자리에서 보이는 것 · 그림자를 미리 올려 둠)
+    for (let i = 0; i < 4; i++) await frame(); drawT0 = performance.now();
     return true;
   };
   SH.colorIn = (ms) => new Promise((res) => { sketchTween = { t0: performance.now(), ms, res }; });
   SH.done = () => {
     try { sessionStorage.setItem("makes-story-seen", "1"); } catch { /* */ }
     storyLive = false; liveRun.film = false; applyBW();                       // 영화 실시간 숏이 남아 있어도 끝나면 흑백을 풂 (흑백 단추를 켰으면 그대로)
-    post.opts.sketch = 0;
+    if (!sketchTween) post.opts.sketch = 0;
     // (2026-12-09 사용자: 이야기가 끝나면 자연스럽게 바로 발표 투어로) — 지금 B동 투시도 자리에서 투어 카메라를 이어받아 그 동(둥지)의 설명부터
     const sbi = stops.findIndex((x) => x.dong === (text.story?.start?.dong || "B") && x.station);
     if (text.story?.toTour !== false && sbi >= 0) {
       tour.state.cam.pos.copy(camera.position); tour.state.cam.tgt.copy(camera.position).add(new THREE.Vector3(0, 0, -30).applyQuaternion(camera.quaternion));
-      setMode("tour"); tour.state.manual = text.advance === "manual"; tour.jump(sbi); return;
+      const f0 = camera.fov; setMode("tour"); camera.fov = f0; camera.updateProjectionMatrix();          // (화각이 68 → 42 로 한 장 만에 튀었다 다시 벌어지던 것 — 2026-12-16)
+      const s0 = tour.state.s; tour.softNext(0.1); tour.state.manual = text.advance === "manual"; tour.jump(sbi); tour.glideFrom(s0, 3.4); startLook.to = 0; return;
     }
+    startLook.to = 0;
     if (!startCam) { setMode("menu"); return; }
     if (mode !== "start") setMode("start");
     showStartPrompt();
@@ -907,8 +927,9 @@ async function boot() {
   }
   // 발표 투어로 이동하는 동안의 시점 (발판 · 창가 · 실내 — 주거동 타기와 같은 자리, 천천히 둘러봄) · 따라가기는 tour.js
   const dockWalk = createDockWalk({ walks: man.dock_walks, life: () => life, phys });                                  // 도킹 브릿지를 오가는 사람들
-  const resident = createResident({ house, plat, life: () => life, tour, stops, isTour: () => mode === "tour", camera,
+  const resident = createResident({ house, plat, plat0: PLAT0, life: () => life, tour, stops, isTour: () => mode === "tour", camera,
     warm: (o) => { if (!renderer.compileAsync) return; const rt = renderer.getRenderTarget(), v = o.visible; o.visible = true; renderer.setRenderTarget(warmRT); try { renderer.compileAsync(o, camera, scene).catch(() => {}); } catch { /* */ } finally { renderer.setRenderTarget(rt); o.visible = v; } } });   // (투어를 시작할 때 미리 만들어 둠 — E → F 에 들어설 때 사람 · 바닥 재기 구조를 처음 만드느라 한 장에 46 + 70 ms 끊겼음)      // 플랫폼 안을 걷는 한 사람 (밖에서 보는 이동 구간)
+  const plateCross = createPlateCross({ life: () => life, tour, stops, path, isTour: () => mode === "tour", warm: (o) => { if (!renderer.compileAsync) return; const rt = renderer.getRenderTarget(), v = o.visible; o.visible = true; renderer.setRenderTarget(warmRT); try { renderer.compileAsync(o, camera, scene).catch(() => {}); } catch { /* */ } finally { renderer.setRenderTarget(rt); o.visible = v; } } });   // F → G: 발판을 밟고 반대편 길로 건너가는 사람들
   // 이동 카메라(tour.js flight)가 플랫폼 안 · 바로 옆에 있으면 가까운 것도 그리게
   let tvNear = false;
   function tourViewCam() { const v = !!tour.state.fly?.near || (tour.state.phase === "hold" && tour.state.t < 1.6 && tvNear); if (v !== tvNear) { tvNear = v; camera.near = v ? 0.25 : 1.5; camera.updateProjectionMatrix(); } }
@@ -928,39 +949,55 @@ async function boot() {
     return best?.u || null;
   };
 
-  const expr = createExperience({ man, stops, walks: man.dock_walks, house, plat, tour, dongIn, player, phys, sound, hud, getMode: () => mode, setMode: (m) => setMode(m), camera, life: () => life, onKeys: () => keysBack() });   // 체험하기 (도킹 브릿지로 동 안까지)
+  const expr = createExperience({ man, stops, walks: man.dock_walks, house, plat, plat0: PLAT0, tour, dongIn, player, phys, sound, hud, getMode: () => mode, setMode: (m) => setMode(m), camera, life: () => life, onKeys: () => keysBack() });   // 체험하기 (도킹 브릿지로 동 안까지)
   window.__exp = expr; window.__plat = plat;
   // 이동 중 '플랫폼 알아가기' 글 · 승강기 문 (tour.js 의 구간 대본)
   const flyCap = Object.assign(document.createElement("div"), { id: "flyCap", className: "hud" }); document.body.append(flyCap); let flyKey = "";
   // E → F 이동 (2026-12-13 사용자): 글에 맞춰 플랫폼 단면 → 코어 단면을 투시로 — 카메라 근평면을 플랫폼 한가운데까지 밀어 자르고 잘린 속을 칠함 (sysscene 과 같은 방식, 빛 · 자르는 면 안 더함), 코어 때 승강기 칸이 9 m 오름
-  const fCut = { k: 0, lift: 0, was: false, cab: null, y0: 0 }, _fcW = new THREE.Vector3(), _fcD = new THREE.Vector3(), _fcHz = [0, 0, 10, 60];
+  // (2026-12-16 사용자: 단면을 더 깔끔하게 · 겹친 재질이 반짝임) 근평면을 밀어 넣으며 뒷면을 칠하던 것 → 앞 화면을 겹쳐 넘기며 단면 장면으로: 카메라 = 플랫폼 옆에서 곧게(수평 · 직각) 보는 긴 렌즈, 자르는 면 = z ±0.34 세로 면, 잘린 속 = 미리 계산한 한 장(platform.section)
+  const fCut = { on: false, req: false, flip: false, want: false, side: 1 }, FC = [0.135, 0.725], _fcW = new THREE.Vector3(), _fcD = new THREE.Vector3(), _fcHz = [0, 0, 10, 60];
+  // [구간 비율, x, 높이(레일 윗면 0), 거리, 화각] — 공간 가까이 → 물러나며 코어 전체(9 m) → 위의 걷는 길
+  const FK = [[0.12, 0.3, -5.5, 33, 23], [0.3, 0.1, -5.55, 27, 22], [0.39, -0.1, -5.3, 25, 22], [0.48, -0.2, -2.7, 34, 25], [0.57, -0.7, 0.9, 28, 22], [0.64, -1.2, 1.9, 23, 21], [0.74, -1.4, 2.1, 21, 21]];
   const fcS = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  function fCutSet(i, u) { const on = mode === "tour" && stops[i]?.dong === "F"; fCut.k = on ? fcS(0.13, 0.22, u) * (1 - fcS(0.74, 0.8, u)) : 0; fCut.lift = 0; }   // (2026-12-13: 승강기 칸 · 문은 resident.js 가 사람과 같이 움직임 — 플랫폼은 그동안 멈춤)
+  function fCutSet(i, u) { fCut.want = mode === "tour" && stops[i]?.dong === "F" && u > FC[0] && u < FC[1] && plat.sectionReady(); fCut.u = u; if (i >= 0) fCut.side = tour.legs[i]?.plan?.side || 1; }
   function fCutApply() {
-    if (mode !== "tour" || tour.state.phase !== "travel") fCut.k = fCut.lift = 0;
-    if (fCut.k < 0.001 && fCut.lift < 0.001) { if (fCut.was) { fCut.was = false; env.U.uCutFill.value = 0; post.opts.cutHaze = null; fCut.cab = null; if (mode === "tour") { tvNear = null; tourViewCam(); } } return; }
-    if (!fCut.was) { fCut.was = true; fCut.cab = house.getObjectByName("주거동 승강기 칸"); fCut.y0 = fCut.cab ? fCut.cab.position.y : 0; }
-    
-    house.getWorldPosition(_fcW); camera.getWorldDirection(_fcD); const dd = _fcD.dot(_fcW.clone().sub(camera.position)), base = 0.25;
-    const nr = base + (Math.max(base, dd - 0.3) - base) * fCut.k; if (Math.abs(camera.near - nr) > 1e-3) { camera.near = nr; camera.updateProjectionMatrix(); }
-    env.U.uCutFill.value = fCut.k; env.U.uCutAt.value.set(_fcW.x, _fcW.y - 3, _fcW.z, 26);
-    _fcHz[0] = 0.24 * fCut.k; _fcHz[1] = nr; post.opts.cutHaze = _fcHz; post.opts.cutDir = _fcD; post.opts.cutHazeCol = env.U.uFogColor.value; }
+    if (mode !== "tour" || tour.state.phase !== "travel") fCut.want = false;
+    if (fCut.want !== fCut.on) { if (!fCut.flip) { fCut.req = true; if (!fCut.on) return; } else { fCut.flip = false; fCut.on = fCut.want; plat.section(fCut.on ? fCut.side : 0); if (!fCut.on) { post.opts.cutHaze = null; tvNear = null; if (mode === "tour") tourViewCam(); return; } } }
+    if (!fCut.on) return;
+    const u = fCut.u, sd = fCut.side; let n = 0; while (n < FK.length - 2 && u > FK[n + 1][0]) n++; const a = FK[n], b = FK[n + 1], z = FK[n - 1] || a, c = FK[n + 2] || b, w = b[0] - a[0], q = Math.min(1, Math.max(0, (u - a[0]) / w)), q2 = q * q, q3 = q2 * q;
+    const g = (k) => { const m0 = (b[k] - z[k]) / (b[0] - z[0] || 1) * w, m1 = (c[k] - a[k]) / (c[0] - a[0] || 1) * w; return (2 * q3 - 3 * q2 + 1) * a[k] + (q3 - 2 * q2 + q) * m0 + (3 * q2 - 2 * q3) * b[k] + (q3 - q2) * m1; };
+    const X = g(1), Y = g(2), D = g(3), F = g(4); house.updateMatrixWorld(); camera.position.set(X, Y, sd * D).applyMatrix4(house.matrixWorld); _fcW.set(X, Y, 0).applyMatrix4(house.matrixWorld); camera.up.set(0, 1, 0); camera.lookAt(_fcW);
+    const nr = D - plat.sectionZ() - 0.004; if (Math.abs(camera.near - nr) > 1e-4 || Math.abs(camera.fov - F) > 1e-4) { camera.near = nr; camera.fov = F; camera.updateProjectionMatrix(); } camera.updateMatrixWorld();
+    camera.getWorldDirection(_fcD); _fcHz[0] = 0.34; _fcHz[1] = nr; _fcHz[2] = 9; _fcHz[3] = 70; post.opts.cutHaze = _fcHz; post.opts.cutDir = _fcD; post.opts.cutHazeCol = env.U.uFogColor.value; }
   function flyFx(i, u, L) { fCutSet(i, u); const c = mode === "tour" ? (L?.caps || []).find((q) => u >= q[0] && u < q[1]) : null, key = c ? c[2] : ""; if (key !== flyKey) { flyKey = key; if (c) flyCap.innerHTML = `<b>${c[2]}</b><span>${c[3] || ""}</span>`; flyCap.classList.toggle("on", !!c); } const cs = L?.caps, on = mode === "tour" && L?.plans && cs?.length && u >= cs[0][0] - 0.01 && u < cs[cs.length - 1][1] + 0.01; planCard.set(on ? L.plans : null, c?.[4] || ""); }
-  const planCard = createPlanCard({ camera, house, url: "/data/발표/구운빛/플랫폼평면.json", log });
+  const planCard = createPlanCard({ camera, house, url: "/data/발표/구운빛/플랫폼평면.json", order: PLATS, log });
   // 플랫폼 타입: G동에서 두 번째 · I동에서 세 번째 타입으로 (멈춰서 동을 보는 동안 바뀜), 앞으로 돌아가면 다시
   let platAt = 0;
   // 플랫폼이 바뀌면 몇 번 플랫폼인지 잠깐 알림 (2026-12-10 사용자) — 번호 = 위 고르기 상자의 차례 (발전 사각 1 · 발전 원형 2 · 발전 라움플란 3)
-  const PLAT_NO = { "라움플란": "첫", "사각": "두", "원형": "세" };   // 여정에서 만나는 차례 (고르기 상자의 번호는 2026-12-09 사용자가 정한 1 사각 · 2 원형 · 3 라움플란)
+  const PLAT_NO = Object.fromEntries(PLATS.map((t, i) => [t, ["첫", "두", "세", "네"][i]]));   // 여정에서 만나는 차례 (고르기 상자의 번호는 2026-12-09 사용자가 정한 1 사각 · 2 원형 · 3 라움플란)
   function platNote(t) { const n = PLAT_NO[t]; hud.toast(n ? `${n} 번째 플랫폼으로 갈아탑니다` : `플랫폼이 바뀝니다`, 2600); }
-  function platType() { if (PLATS.length < 2 || !plat.ready() || mode === "exp" || (mode !== "tour" && mode !== "ride")) return; if (mode === "ride" && ride.view === 3) return; const st = tour.state, k = st.phase === "hold" ? st.stop : st.phase === "travel" ? st.leg - 1 : st.phase === "outro" ? 99 : 0, iG = stops.findIndex((x) => x.dong === "G"), iI = stops.findIndex((x) => x.dong === "I"), w = iI >= 0 && k >= iI && PLATS[2] ? 2 : iG >= 0 && k >= iG ? 1 : 0;
-    if (st.phase === "hold" && st.t < 3 && mode === "tour") return; if (w !== platAt) { const first = platAt == null || platAt < 0; platAt = w; plat.swap(PLATS[w]); if (!first) platNote(PLATS[w]); } else if (st.phase === "hold" && st.t > 6) { const n = stops[st.stop]?.dong === "F" ? 1 : stops[st.stop]?.dong === "D" ? 2 : 0; if (n && PLATS[n]) plat.load(PLATS[n]); } }
+  function platType() { if (PLATS.length < 2 || !plat.ready() || mode === "exp" || (mode !== "tour" && mode !== "ride")) return; if (mode === "ride" && ride.view === 3) return; const st = tour.state, k = st.phase === "hold" ? st.stop : st.phase === "travel" ? st.leg - 1 : st.phase === "outro" ? 99 : 0, iG = stops.findIndex((x) => x.dong === "G"), iI = stops.findIndex((x) => x.dong === "I"), iD = stops.findIndex((x) => x.dong === "D"), w = iI >= 0 && k >= iI && PLATS.length > 2 ? PLATS.length - 1 : PLATS.length > 3 && iD >= 0 && k >= iD ? 2 : iG >= 0 && k >= iG ? 1 : 0;
+    if (st.phase === "hold" && st.t < 3 && mode === "tour") return; if (w !== platAt) { const first = platAt == null || platAt < 0; platAt = w; plat.swap(PLATS[w]); if (!first) platNote(PLATS[w]); } else if (st.phase === "hold" && st.t > 6) { const n = { F: 1, G: 2, D: 3 }[stops[st.stop]?.dong] || 0; if (n && PLATS[n]) plat.load(PLATS[n]); } }
 
   let settings = null;
   const presets = Object.keys(PRESETS); let flySkip = -1e9;
+  // 설명 자료 단축키 (2026-12-14 사용자: 영화가 끝나면 바로 둥지로 — 그 사이에 있던 설명 자료는 남는 단축키로): 발표.json story.cards 의 deck 이름별로 묶어 그 자리에서 띄움.
+  //   Y = 유토피아 다이어그램 · O = 아홉 Station 지도 (점 → 스케치 → 선 → 면) · J = 플랫폼 시스템 단면. 안에서 Space · → 다음, ← 이전, Esc 닫기 — 닫으면 보던 자리 그대로 (투어는 멈춰 둠)
+  const DECKS = { KeyY: "utopia", KeyO: "map", KeyJ: "platform" };
+  let deckOn = null;
+  function openDeck(name) {
+    const cards = (text.story?.cards || []).filter((c) => c.deck === name);
+    if (!cards.length || deckOn) return false;
+    const was = tour.state.paused; tour.state.paused = true; if (document.pointerLockElement) document.exitPointerLock?.();
+    deckOn = createStory({ data: { ...text.story, cards: cards.map(({ off, ...c }) => c), film: null, auto: false }, base: "/data/발표/", deck: true,
+      hooks: { map: () => SH.map?.() ?? null, done: () => { deckOn = null; tour.state.paused = was; } } });
+    return true;
+  }
   window.addEventListener("keydown", (e) => {
     if (e.repeat) { if (e.key === " ") e.preventDefault(); return; }          // (꾹 누르고 있으면 이동 구간이 통째로 건너뛰어졌음 — 2026-12-12)
     if (story?.active || mode === "story") return;                            // 이야기 중에는 이야기 쪽 조작만
     const k = e.key.toLowerCase();
+    if (DECKS[e.code] && !e.ctrlKey && !e.altKey && !e.metaKey && mode !== "exp" && openDeck(DECKS[e.code])) { e.preventDefault(); return; }
     if (split.key(e)) { e.preventDefault(); return; }
     if (mode === "start" && (e.key === " " || e.key === "Enter")) { hud.card(null); setMode("walk"); lockPtr(); e.preventDefault(); return; }
     if (k === "k" && (mode === "walk" || mode === "start")) { saveStartCam(); return; }
@@ -1018,12 +1055,14 @@ async function boot() {
   function msaaFor(px) { const want = post.opts.taa && (px || 0) > 3.0e6 ? 0 : QUALITY[quality].samples; if (post.sceneRT.samples !== want) { post.sceneRT.samples = want; post.sceneRT.dispose(); } }
   resizeHook = (px) => { lastPx = px; msaaFor(px); env.state.cloudRes = (window.__MOBILE ? 0.5 : 1) * THREE.MathUtils.clamp(Math.sqrt(2.1e6 / Math.max(1, px)), 0.62, 1); };
   resizeHook(post.size()[0] * post.size()[1]);
-  settings = createSettings({ water, env, post, rain, hud, quality: () => quality, setQuality: (q) => { quality = q; scale = QUALITY[q].maxScale; applyQuality(); resize(); },
+  settings = createSettings({ water, env, post, rain, hud, quality: () => quality, setQuality: (q) => { quality = q; scale = window.__MOBILE ? M_START[q] : QUALITY[q].maxScale; applyQuality(); resize(); },
     boats, motes, renderer, camera, setScale: () => { scale = capOf(); resize(); },
     live: () => { const s = fps.summary().all, sz = renderer.getDrawingBufferSize(new THREE.Vector2()); return { fps: Math.round(1000 / Math.max(1, s.avg_ms)), ms: s.avg_ms, low: s.low1_fps, cpu: cpuMs, w: sz.x, h: sz.y, scale, gpu: fps.summary().gpu || "" }; } });
   let slow = 0, steady = 0, lastCheck = performance.now();
   const capOf = () => Math.min(QUALITY[quality].maxScale, pxCap()) * (settings?.state?.rscale ?? 1);         // 렌더 배율 (설정 창) × min(품질의 최대 배율, 화소 예산)
+  const mAdapt = window.__MOBILE ? window.__mAdaptMake({ get: () => ({ scale, max: capOf(), quality, cpu: cpuMs }), set: (s) => { scale = s; resize(); }, down: () => { quality = quality === "high" ? "mid" : "low"; scale = M_START[quality]; applyQuality(); resize(); window.__mqDown?.(quality); } }) : null;
   function adapt(now) {
+    if (mAdapt) { mAdapt(now); return; }
     if (now - lastCheck < 1000) return;
     lastCheck = now;
     const max = capOf();
@@ -1031,7 +1070,7 @@ async function boot() {
     // GPU 시간(타이머 쿼리)이 있으면 그것으로 — 프레임 간격은 모니터 주사율에 맞춰 뛰어(100Hz: 10 · 20ms) 배율이 오르내리며 출렁였음. 60fps 를 못 지킬 때만 줄임.
     const g = gpuT.ms(), ms = g > 0 ? g + 2.5 : fps.recentAvg(60);
     if (ms > 18.5) { slow++; steady = 0; } else if (ms < 15.5) { slow = 0; steady++; } else { slow = 0; steady = 0; }
-    if (slow >= 2 && scale > 0.55) { scale = Math.max(0.55, scale * 0.88); slow = 0; resize(); } else if (window.__MOBILE && slow >= 4 && quality !== "low") { quality = quality === "high" ? "mid" : "low"; scale = QUALITY[quality].maxScale; slow = 0; applyQuality(); resize(); window.__mqDown?.(quality); }
+    if (slow >= 2 && scale > 0.55) { scale = Math.max(0.55, scale * 0.88); slow = 0; resize(); }
     else if (steady >= 10 && scale < max - 1e-3) { scale = Math.min(max, scale * 1.06); steady = 0; resize(); }
   }
   let rec = null;
@@ -1192,10 +1231,12 @@ async function boot() {
     const dt = dtFixed ?? Math.min(0.1, (now - last) / 1000); last = now; t += dt;
     U.uTime.value = t; env.U.uCloudJit.value = post.opts.taa ? 1 : 0;   // 구름 걸음 흔들기는 TAA 가 고를 때만
     if (mode === "story" && !storyLive) return;                               // 종이 카드가 덮고 있을 때는 그리지 않음
+    startLook.step(dt); if (storyLive && mode === "start" && post.opts.sketch > 0) post.opts.sketchDraw = drawT0 ? Math.min(1, (performance.now() - drawT0) / 3000) : 0;
     if (sketchTween) {                                                        // 목탄 → 색 (이야기 끝)
       const k = Math.min(1, (performance.now() - sketchTween.t0) / sketchTween.ms);
       post.opts.sketch = 1 - (k * k * (3 - 2 * k));
-      if (k >= 1) { const r = sketchTween.res; sketchTween = null; post.opts.sketch = 0; r(); }
+      if (k >= 0.8 && sketchTween.res) { const r = sketchTween.res; sketchTween.res = null; r(); }      // 색이 거의 다 든 때부터 카메라가 움직이기 시작 (멈춰 기다리는 시간 없이)
+      if (k >= 1) { sketchTween = null; post.opts.sketch = 0; }
     }
     { const en = mode === "tour" && tour.state.phase === "outro" && !!tour.state.thanks; if (en !== outKey) { outKey = en; document.getElementById("keys").innerHTML = en ? ["<kbd>Enter</kbd> 브릿지가 전국으로", "<kbd>←</kbd> 이전", "<kbd>1</kbd>–<kbd>9</kbd> 동으로", "<kbd>M</kbd> 메뉴"].join(" · ") : (KEYS[mode] || []).join(" · "); } }
     if (nation.update(dt)) return;                                          // 브릿지가 전국으로 (마지막 화면에서 Enter) — 세계는 안 그림
@@ -1208,8 +1249,8 @@ async function boot() {
     if (phEdit.active()) { /* 투어는 멈춤 */ }
     else if (mode === "tour" || (mode === "ride" && ride.unit?.main && ride.view === 1)) { tour.update(dt); if (mode === "tour") tourViewCam(); fCutApply(); }
     else { const cp = camera.position.clone(), cq = camera.quaternion.clone(); tour.update(dt); camera.position.copy(cp); camera.quaternion.copy(cq); }
-    if (fCut.was && mode !== "tour") fCutApply();
-    resident.update(dt);
+    if (fCut.on && mode !== "tour") { fCut.want = false; fCut.flip = true; fCutApply(); }
+    resident.update(dt); plateCross.update(dt);
     gGlow?.update();
     hud.more(mode === "walk" || mode === "ride" || (mode === "tour" && (tour.state.phase !== "hold" || !stops[tour.state.stop]?.photo || tour.state.photoOut)));
     document.body.classList.toggle("indong", mode === "walk" && !!dongIn?.isNear?.());   // 건물 안을 걸을 때는 동 설명 카드를 숨김 (왼쪽 자세한 글 띠가 화면을 가렸음 — 2026-12-10, 실 이름은 왼쪽 아래 안내)
@@ -1283,14 +1324,14 @@ async function boot() {
     post.sun.dir.copy(env.state.sunDir); post.sun.color.copy(U.uSunColor.value);
     { // 비 · 흐림 · 이른 아침: 젖은 길 반사 · 낮게 깔린 안개 (rainyworlds 생각) — 물속 · 주거동 실내 · 이야기 스케치 중에는 끔
       const w = settings?.state?.weather, inside = camera.position.y < SEA || interior.k > 0.5 || dongIn.isInside() || post.opts.sketch > 0.01;
-      const wetT = !inside && (w === "rain" || w === "storm") ? 1 : 0;
+      const wetT = !inside && (w === "rain" || w === "storm") ? 1 : startLook.base ? (startLook.cfg().ssr ?? 0) * startLook.k : 0;
       const mistT = inside ? 0 : w === "storm" ? 1 : w === "rain" ? 0.85 : w === "overcast" ? 0.45 : env.state.preset === "morning" ? 0.5 : 0;
       post.opts.wet += (wetT - post.opts.wet) * Math.min(1, dt * 0.6); post.opts.mist += (mistT - post.opts.mist) * Math.min(1, dt * 0.6);
       if (post.opts.wet < 0.003) post.opts.wet = 0; if (post.opts.mist < 0.003) post.opts.mist = 0;
       post.opts.mistCol.copy(U.uFogColor.value).lerp(U.uSunColor.value, 0.12); }
     fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    const focus = nation.focus() || (mode === "tour" ? tour.focus() : camera.position.clone().addScaledVector(fwd, 45));
-    const dist = mode === "tour" ? camera.position.distanceTo(focus) : 55;
+    const stS = mode === "start" && !!startLook.base, focus = nation.focus() || (stS ? camera.position.clone().addScaledVector(fwd, 30) : mode === "tour" ? tour.focus() : camera.position.clone().addScaledVector(fwd, 45));
+    const dist = stS ? 30 : mode === "tour" ? camera.position.distanceTo(focus) : 55;
     env.follow(focus, THREE.MathUtils.clamp(dist * 1.25, 70, 520));
     water.update(t);
     // 물속이면 물 안개 (색 = 해 · 하늘빛을 받은 물 몸 — 맑기에 따라)
@@ -1308,6 +1349,7 @@ async function boot() {
     post.render(scene, camera, t);
     gpuT.end();
     nation.afterRender(); if (tour.state.cutReq) { const q = tour.state.cutReq; tour.state.cutReq = 0; if (q > 0 !== !!tour.state.cutNow) { tour.state.cutNow = q > 0; crossSnap(); } }
+    if (fCut.req) { fCut.req = false; fCut.flip = true; crossSnap(); }   // (단면 장면으로 · 에서 겹쳐 넘김)
     if (sysScene.on) sysScene.afterRender();
     scene.matrixWorldAutoUpdate = true;
     if (!CAPTURE && Q.get("dyn") !== "0") adapt(now);
@@ -1328,7 +1370,7 @@ async function boot() {
   if (!Q.get("dbg")) bT.free();                                                // (?dbg=1 이면 남김 — 점검 도구 walls.mjs)
   setLoad(1, ""); loadEl.classList.add("gone");
   // 시작 자리 동(B)과 그 옆 A동의 내부 모형 · 셰이더를 뒤에서 미리 (걸어 들어갈 때 기다리지 않게 — 셰이더는 동끼리 대부분 같이 씀)
-  setTimeout(async () => { const sd = text.story?.start?.dong || "B"; for (const d of [sd, sd === "A" ? "B" : "A"]) { if (dongIn.dongs?.includes?.(d)) await dongIn.prewarm(d); } }, 2500);
+  setTimeout(async () => { const sd = text.story?.start?.dong || "B"; for (const d of [sd, sd === "A" ? "B" : "A"]) { if (dongIn.dongs?.includes?.(d)) await dongIn.prewarm(d); } await crowdSim.prep(dongIn.cache?.get?.(sd)); }, 2500);
   const startStop = Q.get("stop");
   tour.start(startStop != null ? +startStop : null);
   const qm = Q.get("mode");
@@ -1337,11 +1379,11 @@ async function boot() {
   else setMode(qm && ["walk", "ride", "tour"].includes(qm) ? qm : BENCH || CAPTURE || startStop != null ? "tour" : "menu");
   if (startStop != null && (qm || "tour") === "tour") tour.jump(+startStop);
   if (Q.get("inside") && !story?.active) { setMode("walk"); dongIn.startFromUrl(); }   // ?inside=A (&e=출입구) — 그 동 출입구 앞에서 걷기
-  if (!CAPTURE) renderer.setAnimationLoop((now) => { const c0 = performance.now(); tick(now); cpuMs += (performance.now() - c0 - cpuMs) * 0.08; });
+  if (!CAPTURE) renderer.setAnimationLoop((now) => { if (window.__MOBILE) { if (now - (window.__mPrev || 0) < 10) return; window.__mPrev = now; } const c0 = performance.now(); tick(now); cpuMs += (performance.now() - c0 - cpuMs) * 0.08; });
   else { document.getElementById("fps").style.display = "none"; tick(performance.now(), 0); const keep = () => requestAnimationFrame(keep); keep(); }
-  window.__p = { gpuT, expr, split, nation, resident, dongOpen, sys: sysScene, dongIn, crowdSim, vilDet, seaFun, boats, signs, motes, spray, settings: () => settings, rain, life: () => life, elev, memory, space, sound, THREE, scene, camera, renderer, tour, fps, post, env, water, stops, path, man, dongInfo, hmAll, field, player, units, setMode, ride, village, veg, colliders, terrain, phys, birds, story: () => story, startView, SH, ARCH_U, TERR_ORTHO, skirt, roofAt,
+  window.__p = { startFx: { to: () => SH.toStart(), color: (ms) => SH.colorIn(ms), done: () => SH.done() }, gpuT, expr, split, nation, resident, plateCross, fCut, dongOpen, sys: sysScene, dongIn, crowdSim, vilDet, seaFun, boats, signs, motes, spray, settings: () => settings, rain, life: () => life, elev, memory, space, sound, THREE, scene, camera, renderer, tour, fps, post, env, water, stops, path, man, dongInfo, hmAll, field, player, units, setMode, ride, village, veg, colliders, terrain, phys, birds, story: () => story, startView, SH, ARCH_U, TERR_ORTHO, skirt, roofAt,
     step: (dt) => tick(performance.now(), dt), hud, savePerf, mode: () => mode,
-    setScale: (s) => { scale = s; resize(); }, setQuality: (q) => { quality = q; scale = QUALITY[q].maxScale; applyQuality(); resize(); } };
+    setScale: (s) => { scale = s; resize(); }, setQuality: (q) => { quality = q; scale = window.__MOBILE ? M_START[q] : QUALITY[q].maxScale; applyQuality(); resize(); } };
 }
 
 // 미니맵: 지형 높이(음영) · 도로 · 보도 · 물 · 공간 · 브릿지 · 동 + 나 · 주거동 (북쪽이 위)

@@ -118,9 +118,12 @@ export function createElevators({ scene, man, field, phys, sea, sound = null }) 
   const flush = () => { for (const st of sets) { for (const m of st.cab) m.instanceMatrix.needsUpdate = true; st.leaf.instanceMatrix.needsUpdate = true; st.cleaf.instanceMatrix.needsUpdate = true; } };
   for (const s of shafts) { placeDoors(s); placeCab(s); }
   const smooth = (t) => t * t * (3 - 2 * t);
+  let mT = 0;
   function update(dt, t) {
+    const mC = window.__MOBILE && window.__p?.camera?.position; let mNear = !mC; if (mC) { if ((mT += dt) < 0.03) return; mT = 0; }
     for (const s of shafts) {
-      if (s.riding) continue;
+      if (s.riding) { mNear = true; continue; }
+      if (mC) { const d = Math.hypot(s.x - mC.x, s.z - mC.z); if (d > window.__mR(110)) continue; mNear = true; }
       // 혼자 오르내림: 아래에서 기다림(문 열렸다 닫힘) → 오름 → 위에서 기다림 → 내림
       const u = ((t + s.phase) % s.period) / s.period;
       const k = u < 0.3 ? 0 : u < 0.5 ? smooth((u - 0.3) / 0.2) : u < 0.8 ? 1 : 1 - smooth((u - 0.8) / 0.2);
@@ -129,6 +132,7 @@ export function createElevators({ scene, man, field, phys, sea, sound = null }) 
       s.doorW = u > 0.52 && u < 0.74 ? Math.min(1, Math.sin((u - 0.52) / 0.22 * Math.PI) * 1.6) : 0;
       placeCab(s); placeDoors(s);
     }
+    if (mC) { group.visible = mNear; if (!mNear) return; }
     flush();
   }
   // 가까운 엘리베이터 문 (걷는 사람 발 위치) — 코어 문 앞 2.6m 안 · 같은 층

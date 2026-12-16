@@ -467,7 +467,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     const e = man.dongs[d].interior;
     const job = (async () => {
       const t0 = performance.now();
-      const [meta, root] = await Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(bakedOK(e) ? e.baked : e.glb)]); canopyShell(d, root);
+      const [meta, root] = await Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(bakedOK(e) ? e.baked : e.glb)]); if (!root.userData.cooked) canopyShell(d, root);
       const M = placeM(e.place), inv = M.clone().invert();
       const group = new THREE.Group(); group.name = `${d}동 내부`; group.matrixAutoUpdate = false; group.matrix.copy(M);
       const col = [], kinds = {}, mats = [];
@@ -476,8 +476,8 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         const kind = (o.name.split("__")[1] || "objects").replace(/_\d+$/, "");
         if (kind === "cap" || (meta.ride && o.material.name === "ground")) continue;                                          // 층 사이 덮개 = 보기 화면의 층 분해에서만 쓰는 것 — 여기서 그리면 계단 구멍 · 트인 곳을 막음 (2026-12-08 A동 4 → 5층 계단)
         kinds[kind] = (kinds[kind] || 0) + 1;
-        prepGeo(d, o, kind);
-        const sm = smoothK(d, kind); if (sm) smoothNormals(o.geometry);
+        if (!root.userData.cooked) prepGeo(d, o, kind);
+        const sm = smoothK(d, kind); if (sm && !root.userData.cooked) smoothNormals(o.geometry);
         if (d === "B" && /^steel_red/.test(o.material.name) && (kind === "skin" || kind === "shell")) {   // 둥지 캐노피 = 브릿지 캐노피 띠와 같은 재질 (2026-12-13 사용자: 이음매가 티 남 — 내부 모형 쪽 반광 재질이 브릿지 칠과 달랐음)
           const g = o.geometry, n = g.attributes.position.count, C = new Uint8Array(n * 3), cr = Math.round(SYN_RED.r * 0.8 * 255), cg = Math.round(SYN_RED.g * 0.8 * 255), cb = Math.round(SYN_RED.b * 0.8 * 255); for (let i = 0; i < n; i++) { C[i * 3] = cr; C[i * 3 + 1] = cg; C[i * 3 + 2] = cb; }
           g.setAttribute("color", new THREE.BufferAttribute(C, 3, true)); g.setAttribute("aKind", new THREE.BufferAttribute(new Uint8Array(n).fill(8), 1)); if (!g.attributes.normal) g.computeVertexNormals();
@@ -495,7 +495,8 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         if (kind !== "door" && kind !== "frame") col.push(o);                  // (문틀 · 창틀에는 안 부딪힘 — 폭 0.86m 문에서 어깨가 걸렸음, 유리 · 벽이 막아 줌)
       }
       group.updateMatrixWorld(true);
-      if (d === "B") { const A = group.children.filter((o) => o.userData.src === "steel_red"), Bm = []; scene.traverse((o) => { if (o.isMesh && /^L8 paint/.test(o.name)) Bm.push(o); }); const n = weldNormals(A, Bm); if (n) log(`B동 내부 캐노피 ↔ L8 이음매 법선 ${n}점`); }
+      if (d === "B" && !root.userData.cooked) { const A = group.children.filter((o) => o.userData.src === "steel_red"), Bm = []; scene.traverse((o) => { if (o.isMesh && /^L8 paint/.test(o.name)) Bm.push(o); }); const n = weldNormals(A, Bm); if (n) log(`B동 내부 캐노피 ↔ L8 이음매 법선 ${n}점`); }
+      window.__cookHook?.(d, 'in', group.children);
       const merged = mergeFurniture(group);
       const lamps = findLamps(meta, meshes.filter((o) => o.material.name === "light"), e.place.z0);
       const wins = findWindows(meta, meshes.filter((o) => o.material.name === "glass"));
@@ -635,7 +636,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     const G = new Map(), loose = []; let n0 = 0;
     for (const o of [...group.children]) {
       if (!o.isMesh || !MERGE_KINDS.has(o.userData.kind) || o.material.transparent || o.material.name === "light") continue;
-      const g = o.geometry, key = `${o.userData.kind}|${o.userData.src}|${Object.keys(g.attributes).sort().join()}|${g.index ? 1 : 0}`;      // (층을 가리지 않음 — 탑 · 트인 곳에서는 모든 층이 보임)
+      const g = o.geometry, key = `${o.userData.kind === 'furniture' ? o.name.split('__')[0] : ''}|${o.userData.kind}|${o.userData.src}|${Object.keys(g.attributes).sort().join()}|${g.index ? 1 : 0}`;      // (층을 가리지 않음 — 탑 · 트인 곳에서는 모든 층이 보임)
       let L = G.get(key); if (!L) G.set(key, (L = [])); L.push(o); n0++;
     }
     let n1 = 0;
@@ -643,7 +644,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
       if (L.length < 2) { n1++; continue; }
       let geo = null; try { geo = mergeGeometries(L.map((o) => o.geometry.clone().applyMatrix4(o.matrix))); } catch { geo = null; }
       if (!geo) { n1 += L.length; continue; }
-      const m = new THREE.Mesh(geo, L[0].material); m.name = "L0__" + L[0].name.split("__").slice(1, 3).join("__") + "__묶음"; m.userData.kind = L[0].userData.kind; m.userData.parts = L.length;
+      const m = new THREE.Mesh(geo, L[0].material); m.name = "L0__" + L[0].name.split("__").slice(1, 3).join("__") + "__묶음"; m.userData.kind = L[0].userData.kind; m.userData.parts = L.length; if (L[0].userData.kind === 'furniture') m.userData.mlv = L[0].name.split('__')[0];
       m.castShadow = L[0].castShadow; m.receiveShadow = true; m.layers.mask = L[0].layers.mask; m.matrixAutoUpdate = false; group.add(m); n1++;
       for (const o of L) { group.remove(o); loose.push(o); if (o.material !== m.material) o.material.dispose(); }
     }
@@ -823,7 +824,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
   }
   async function buildFar(glass, onStep = null) {
     const t0 = performance.now(); let tris = 0;
-    const pre = new Map(dongs.filter((d) => !FAR_SKIP.has(d)).map((d) => { const e = man.dongs[d].interior, p = Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(e.glb)]); p.catch(() => {}); return [d, p]; }));      // 일곱 동을 한꺼번에 받음 (예전엔 하나씩)
+    const pre = new Map(dongs.filter((d) => !FAR_SKIP.has(d)).map((d) => { const e = man.dongs[d].interior, p = Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(e.far || e.glb)]); p.catch(() => {}); return [d, p]; }));      // 일곱 동을 한꺼번에 받음 (예전엔 하나씩)
     const root = new THREE.Group(); root.name = "동 겉면"; scene.add(root);
     for (const d of dongs) {
       if (FAR_SKIP.has(d)) continue;
@@ -831,8 +832,8 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
         const e = man.dongs[d].interior, [meta, glb] = await pre.get(d);
         const M = placeM(e.place), inv = M.clone().invert(), by = new Map(); glb.updateMatrixWorld(true);
         glb.traverse((o) => { if (!o.isMesh) return; const kind = (o.name.split("__")[1] || "objects").replace(/_\d+$/, ""); if (!FAR_KINDS.has(kind) || o.material.name?.startsWith("ph_") || o.material.name === "light") return;
-          const k = kind === "glass" || o.material.name === "glass" ? "glass" : o.material.name; prepGeo(d, o, kind); (by.get(k) || by.set(k, []).get(k)).push(o); });
-        const G = new THREE.Group(); G.name = `${d}동 겉면`; G.matrixAutoUpdate = false; G.matrix.copy(M);
+          const k = kind === "glass" || o.material.name === "glass" ? "glass" : o.material.name; if (!glb.userData.cooked) prepGeo(d, o, kind); (by.get(k) || by.set(k, []).get(k)).push(o); });
+        window.__cookHook?.(d, 'far', [...by.values()].flat()); const G = new THREE.Group(); G.name = `${d}동 겉면`; G.matrixAutoUpdate = false; G.matrix.copy(M);
         const v = new THREE.Vector3(), nm = new THREE.Matrix3();
         for (const [k, list] of by) {
           let nv = 0, ni = 0; for (const o of list) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); nv += o.geometry.attributes.position.count; ni += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; }
@@ -857,7 +858,8 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     const e = man.dongs[d]?.interior; if (!e) return null;
     const t0 = performance.now(), [meta, glb] = await Promise.all([fetch(e.json).then((r) => r.json()), loadGLB(e.glb)]); canopyShell(d, glb);
     const LV = meta.levels || []; if (LV.length < 2 || meta.ride) { glb.traverse((o) => o.geometry?.dispose()); return null; }
-    const CUT = 1.35, K = { value: 0 }, M = placeM(e.place), inv = M.clone().invert(), G = new THREE.Group(); G.name = `${d}동 층 열기`; G.matrixAutoUpdate = false; G.matrix.copy(M); glb.updateMatrixWorld(true);
+    const CUT0 = 1.35, low = LV.some((l, i) => i && l.fl - LV[i - 1].fl < CUT0 + 0.33) ? await fetch(`/data/발표/구운빛/${d}_열기.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null, cutH = (i) => low?.cut?.[i] ?? CUT0;   // 층이 낮은 동(E)은 더 낮게 자르고 잘린 면도 따로 계산한 것 (present/tools/explode_caps.py)
+    const K = { value: 0 }, M = placeM(e.place), inv = M.clone().invert(), G = new THREE.Group(); G.name = `${d}동 층 열기`; G.matrixAutoUpdate = false; G.matrix.copy(M); glb.updateMatrixWorld(true);
     const mats = new Map(), by = new Map(), v = new THREE.Vector3(), nm = new THREE.Matrix3(), B = new THREE.Box3();
     const cutIt = (m, frag, lit = false) => { const prev = m.onBeforeCompile, key = m.customProgramCacheKey; m.onBeforeCompile = (sh, r) => { prev?.call(m, sh, r); sh.uniforms.uOpenK = K;
         sh.vertexShader = "attribute float aCut; uniform float uOpenK; varying float vOpen;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvOpen = aCut + ( 1.0 - uOpenK ) * 16.0 - position.y;");
@@ -870,7 +872,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     for (const [k, list] of by) {
       const lv = levels.find((l) => l.i === +k.split("|")[0]), src = list[0].material, uv = !!src.map && list.every((o) => o.geometry.attributes.uv); let nv = 0, ni = 0;
       for (const o of list) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); nv += o.geometry.attributes.position.count; ni += o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count; }
-      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), T = uv ? new Float32Array(nv * 2) : null, I = new Uint32Array(ni), C = new Float32Array(nv).fill(lv.fl + CUT); let a = 0, b = 0;
+      const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), T = uv ? new Float32Array(nv * 2) : null, I = new Uint32Array(ni), C = new Float32Array(nv).fill(lv.fl + cutH(lv.i)); let a = 0, b = 0;
       for (const o of list) { const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, ix = o.geometry.index, t = o.geometry.attributes.uv; nm.getNormalMatrix(o.matrixWorld);
         for (let j = 0; j < p.count; j++) { v.fromBufferAttribute(p, j).applyMatrix4(o.matrixWorld).toArray(P, (a + j) * 3); B.expandByPoint(v); v.fromBufferAttribute(n, j).applyMatrix3(nm).normalize().toArray(N, (a + j) * 3); if (T) { T[(a + j) * 2] = t.getX(j); T[(a + j) * 2 + 1] = t.getY(j); } }
         if (ix) for (let j = 0; j < ix.count; j++) I[b + j] = a + ix.getX(j); else for (let j = 0; j < p.count; j++) I[b + j] = a + j;
@@ -882,9 +884,9 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     }
     glb.traverse((o) => o.geometry?.dispose());
     // 잘린 면 덮개 (미리 계산한 것 — 설명 json caps expl<층>)
-    const caps = new THREE.Group(); caps.visible = false; const capM = new THREE.MeshLambertMaterial({ color: 0x30363b, side: THREE.DoubleSide }), capF = new THREE.MeshLambertMaterial({ color: 0x8b837a, side: THREE.DoubleSide }), b64 = (s, A) => { const x = atob(s), u = new Uint8Array(x.length); for (let j = 0; j < x.length; j++) u[j] = x.charCodeAt(j); return new A(u.buffer); }, capList = [];
-    for (const l of levels) for (const q of meta.caps?.planes?.["expl" + l.i] || []) {
-      const uv = b64(q[1], Float32Array), ix = b64(q[2], Uint32Array), n = uv.length / 2, P = new Float32Array(n * 3), N = new Float32Array(n * 3); for (let j = 0; j < n; j++) { P[j * 3] = uv[j * 2 + 1]; P[j * 3 + 1] = l.fl + CUT + 0.004; P[j * 3 + 2] = -uv[j * 2]; N[j * 3 + 1] = 1; }
+    const caps = new THREE.Group(); caps.visible = false; const capM = new THREE.MeshLambertMaterial({ color: 0x0b0d0f, side: THREE.DoubleSide }), capF = new THREE.MeshLambertMaterial({ color: 0x8b837a, side: THREE.DoubleSide }), b64 = (s, A) => { const x = atob(s), u = new Uint8Array(x.length); for (let j = 0; j < x.length; j++) u[j] = x.charCodeAt(j); return new A(u.buffer); }, capList = [];
+    for (const l of levels) for (const q of (low || meta.caps)?.planes?.["expl" + l.i] || []) {
+      const uv = b64(q[1], Float32Array), ix = b64(q[2], Uint32Array), n = uv.length / 2, P = new Float32Array(n * 3), N = new Float32Array(n * 3); for (let j = 0; j < n; j++) { P[j * 3] = uv[j * 2 + 1]; P[j * 3 + 1] = l.fl + cutH(l.i) + 0.004; P[j * 3 + 2] = -uv[j * 2]; N[j * 3 + 1] = 1; }
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setIndex(new THREE.BufferAttribute(ix, 1)); const m = new THREE.Mesh(g, /furn|wood|fabric/.test(q[0]) ? capF : capM); m.receiveShadow = true; l.g.add(m); capList.push(m); }
     const capSet = { get visible() { return capList[0]?.visible; }, set visible(x) { for (const m of capList) m.visible = x; } }; capSet.visible = true;
     G.updateMatrixWorld(true); await precompile1({ d, group: G }); capSet.visible = false;
@@ -894,7 +896,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     const center = new THREE.Vector3((q.min.x + q.max.x) / 2, (lo.y + hi.y) / 2, (q.min.z + q.max.z) / 2).applyMatrix4(M);
     log(`${d}동 층 열기 모형 — 메시 ${cnt} · 재질 ${mats.size} · 삼각형 ${Math.round(tris / 1e3)}천 · ${Math.round(performance.now() - t0)}ms`);
     return { group: G, levels, K, caps: capSet, corners: cs, box, center, top: box.max.y, base: e.place.z0 + LV[0].fl, lvH: LV[LV.length - 1].fl - LV[0].fl, radius: Math.hypot(q.max.x - q.min.x, q.max.z - q.min.z) / 2,
-      shell(on) { if (!st.cache.get(d)?.on) showFar(d, on); if (on) { U.uNoVeg1.value.set(1, 1, -1, -1); U.uNoTerrY.value = 1e9; } else { floorMask(d, e, meta); } },
+      shell(on) { if (on && st.cache.get(d)?.on) return; if (!st.cache.get(d)?.on) showFar(d, on); if (on) { U.uNoVeg1.value.set(1, 1, -1, -1); U.uNoTerrY.value = 1e9; } else { floorMask(d, e, meta); } },
       dispose() { scene.remove(G); G.traverse((o) => o.geometry?.dispose()); /* 재질은 안 지움 — 지우면 셰이더까지 사라져 다음 동에서 다시 만드느라 끊김 */ (st.keepM ||= []).push(...mats.values(), depth); } };
   }
   async function enter(d) {
@@ -1206,6 +1208,6 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
     const fk = flOf(k.level), dd = k.dir || [0, 0], dl = Math.hypot(dd[0], dd[1]) || 1; go(k.pt[0] - dd[0] / dl * 1.2, k.pt[1] - dd[1] / dl * 1.2, fk); go(k.pt[0], k.pt[1], fk); go(k.pt[0] + dd[0] / dl * 1.5, k.pt[1] + dd[1] / dl * 1.5, fk);
     return pts;
   }
-  return { climbRoute, liftDoor, liftNow: () => st.lift, jambDbg: () => [st.jambN || 0, st.jambLast || null], rampDbg: (d) => st.cache.get(d)?.rampDbg, keymap, dongs, farMeshes: () => [...FAR.values()].flatMap((g) => g.children.filter((m) => m.isMesh)), cache: st.cache, buildFar, buildOpen, pin: (d) => { st.pin = d; }, dockEntry: (d) => (man.dongs[d]?.interior?.entries || []).findIndex((x) => x.kind === "dock"), update, goto, toggle, enter, prewarm, leave, leaveAll, active: () => st.active, isInside: () => !!st.inside, isNear: () => !!st.near, where: (p) => { const D = st.active && st.cache.get(st.active); return D ? where(D, p) : null; },
+  return { __load: load, climbRoute, liftDoor, liftNow: () => st.lift, jambDbg: () => [st.jambN || 0, st.jambLast || null], rampDbg: (d) => st.cache.get(d)?.rampDbg, keymap, dongs, farMeshes: () => [...FAR.values()].flatMap((g) => g.children.filter((m) => m.isMesh)), cache: st.cache, buildFar, buildOpen, pin: (d) => { st.pin = d; }, dockEntry: (d) => (man.dongs[d]?.interior?.entries || []).findIndex((x) => x.kind === "dock"), update, goto, toggle, enter, prewarm, leave, leaveAll, active: () => st.active, isInside: () => !!st.inside, isNear: () => !!st.near, where: (p) => { const D = st.active && st.cache.get(st.active); return D ? where(D, p) : null; },
     gi: GI, giK: GIK, lamps: LU, probe: PB, probeU: PU, win: WU, winK: (k, a) => { if (k != null) WIN_K = k; if (a != null) WIN_AMB = a; st.winKey = null; return [WIN_K, WIN_AMB]; }, startFromUrl: () => (q.get("inside") ? goto(q.get("inside").toUpperCase(), +q.get("e") || 0) : null) };
 }

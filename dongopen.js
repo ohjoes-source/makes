@@ -23,7 +23,7 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
   function secFor(d) { return; if (d === secD) return; secD = d; secOK = 0; sec.innerHTML = ""; if (!d) return;
     for (const c of ["A", "B"]) { const f = document.createElement("figure"), im = new Image(); im.onload = () => { secOK++; }; im.onerror = () => { if (/\.png$/.test(im.src)) im.src = `./dsec/${d}_${c}.jpg`; else f.remove(); }; im.src = `./dsec/${d}_${c}.png`;   /* 메인세션이 뽑은 바탕 투명 단면(보기 화면 '도면처럼'), 없으면 화면 캡처 jpg */ const cap = document.createElement("figcaption"); cap.innerHTML = `<b>단면 ${c}-${c}'</b>`; f.append(im, cap); sec.append(f); } }
   const S = { d: null, open: false, p: 0, on: false, ready: false, active: false, hl: null }, cache = new Map(), busy = new Map(), v = new THREE.Vector3(), dir = new THREE.Vector3(), hz = [0, 0, 0, 0], view = { k: 0, c: new THREE.Vector3(), d: 60, pitch: 28, yaw: 0 }, ray = new THREE.Ray(), m2 = new THREE.Vector2();
-  const load = (d) => { if (cache.has(d)) return Promise.resolve(cache.get(d)); if (busy.has(d)) return busy.get(d); const j = dongIn().buildOpen(d).then((M) => { busy.delete(d); if (M) { cache.set(d, M); for (const k of [...cache.keys()]) if (cache.size > 2 && k !== d && k !== S.d) { cache.get(k).dispose(); cache.delete(k); } } return M; }).catch((e) => { busy.delete(d); console.warn("[발표] 층 열기 모형", d, e); return null; }); busy.set(d, j); return j; };
+  const load = (d) => { if (cache.has(d)) return Promise.resolve(cache.get(d)); if (busy.has(d)) return busy.get(d); const j = dongIn().buildOpen(d).then((M) => { busy.delete(d); if (M) { cache.set(d, M); for (const k of [...cache.keys()]) if (cache.size > 2 && k !== d && k !== S.d && k !== S.lin?.d) { cache.get(k).dispose(); cache.delete(k); } } return M; }).catch((e) => { busy.delete(d); console.warn("[발표] 층 열기 모형", d, e); return null; }); busy.set(d, j); return j; };
   const gapOf = (M) => Math.min(4.2, 30 / Math.max(1, M.levels.length - 1));
   function labels(M) {
     for (const t of tags) { t.e.remove(); t.l.remove(); }
@@ -38,7 +38,9 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
     for (const o of [...L.g.children]) if (o.isMesh && /\|floor/.test(o.name)) { const f = new THREE.Mesh(o.geometry, m); f.matrixAutoUpdate = false; f.matrix.copy(o.matrix); f.renderOrder = 5; f.frustumCulled = false; g.add(f); }
     g.visible = false; L.g.add(g); return (L.flash = { g, m });
   }
-  function mount(on) { const M = cache.get(S.d); if (!M || on === S.on) return; S.on = on; if (on) scene.add(M.group); else scene.remove(M.group); M.shell(!on); labels(on ? M : null); }
+  // 사진이 화면을 덮은 동안 안쪽까지 만든 모형으로 바꿔 둠 (2026-12-15 사용자: 사진이 걷힌 직후부터 내부 렌더링이 보이게 — 예전엔 층을 열 때에야 바뀌어 유리 너머가 비어 있었음). 떠난 뒤에는 멀어질 때까지 그대로(S.lin)
+  function unlin() { const L = S.lin; if (!L) return; S.lin = null; scene.remove(L.M.group); L.M.shell(true); }
+  function mount(on) { const M = cache.get(S.d); if (!M || on === S.on) return; S.on = on; if (on) { if (S.lin?.M === M) S.lin = null; else { unlin(); scene.add(M.group); M.shell(false); } place(M); view.k = 0; view.M = null; } else { scene.remove(M.group); M.shell(true); } labels(on ? M : null); }
   // 둘레 45 m 의 건물 · 브릿지 열에 아홉보다 높이 (8 ~ 24 m 떠오름)
   function skyOf(M) { if (M.sky != null) return M.sky; const h = []; for (let r = M.radius + 3; r < M.radius + 45; r += 5) for (let a = 0; a < 24; a++) h.push(hm.at(M.center.x + Math.sin(a * 0.2618) * r, M.center.z + Math.cos(a * 0.2618) * r)); h.sort((x, y) => x - y); return (M.sky = Math.min(24, Math.max(8, h[Math.floor(h.length * 0.88)] - M.base + 1.5))); }
   function place(M) {                                           // p 0 → 1 : 건물이 통째로 떠오름 → 윗벽이 걷힘 → 위층부터 벌어짐
@@ -57,14 +59,16 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
     state: S, load,
     // 매 장: 지금 설명하는 동(d) 또는 null
     update(d, dt, ok = true) {
+      if (S.lin && (dongIn().cache.get(S.lin.d)?.on || camera.position.distanceTo(S.lin.M.center) > 170)) unlin();
       S.dt = dt; if (S.hl) { S.hl.t += dt; if (!S.open) S.hl = null; }
-      if (d !== S.d) { S.hl = null; document.body.classList.remove("fl-open"); if (S.on) { S.p = 0; S.open = false; mount(false); } S.d = d; S.open = false; S.p = 0; tour.state.lift = 0; view.k = 0; view.M = null; if (post.opts.cutHaze === hz) post.opts.cutHaze = null; S.ready = !!(d && cache.has(d)); S.ask = !!d && !S.ready; }
+      if (d !== S.d) { S.hl = null; document.body.classList.remove("fl-open"); if (S.on) { const M0 = cache.get(S.d); if (S.p <= 0 && M0 && S.keep !== false) { labels(null); S.on = false; S.lin = { M: M0, d: S.d }; } else { S.p = 0; S.open = false; mount(false); } } S.keep = true; S.pre = false; S.d = d; S.open = false; S.p = 0; tour.state.lift = 0; view.k = 0; view.M = null; if (post.opts.cutHaze === hz) post.opts.cutHaze = null; S.ready = !!(d && cache.has(d)); S.ask = !!d && !S.ready; }
       if (S.ask && ok) { S.ask = false; load(d).then(() => { if (S.d === d) S.ready = cache.has(d); }); }
       const M = d && cache.get(d), W = innerWidth, H = innerHeight; S.active = !!M; el.style.display = d ? "" : "none"; secFor(d); sec.classList.toggle("on", false);   /* 단면 칸은 뺌 (2026-12-10 사용자: 전체 동에서 단면 빼기) */ if (!M) return;
       if (S.hl && S.hl.t > M.levels.length * HL_STEP + 0.3) S.hl = null;
       const t = S.open ? 1 : 0; if (S.p !== t) { S.p += Math.sign(t - S.p) * dt / DUR; if (Math.abs(S.p - t) < dt / DUR) S.p = t; }
-      if (S.p > 0 && !S.on) mount(true); else if (S.p <= 0 && S.on) { view.k = 0; view.M = null; mount(false); }
-      if (S.on) place(M); document.body.classList.toggle("fl-open", S.p > 0.3);
+      const ind = !!dongIn().cache.get(d)?.on; if (ok && !ind) S.pre = true; if (ind) S.pre = false;
+      if ((S.p > 0 || S.pre) && !S.on) mount(true); else if (S.p <= 0 && S.on) { if (S.flat !== true) place(M); S.flat = true; view.k = 0; view.M = null; if (!S.pre) mount(false); }
+      if (S.on && S.p > 0) { S.flat = false; place(M); } document.body.classList.toggle("fl-open", S.p > 0.3);
       // 뒤 배경을 살짝 옅게 — 열린 건물이 또렷하게
       if (S.p > 0.02) { camera.getWorldDirection(dir); hz[0] = 0.5 * ss(S.p); hz[1] = v.copy(M.center).sub(camera.position).dot(dir) + M.radius; hz[2] = 2; hz[3] = 90; post.opts.cutHaze = hz; post.opts.cutDir = dir; post.opts.cutHazeCol = fog; } else if (post.opts.cutHaze === hz) post.opts.cutHaze = null;
       // 층 이름 = 그 층 네 모서리 중 화면에서 가장 오른쪽
@@ -85,6 +89,8 @@ export function createDongOpen({ scene, camera, dongIn, tour, post, fog, hm }) {
     // 층을 아래부터 차례로 밝힘 — 끝나는 데 걸리는 초를 돌려줌 (열려 있지 않으면 null)
     highlight() { const M = cache.get(S.d); if (!M || !S.open || S.p < 0.95) return null; S.hl = { t: 0 }; return M.levels.length * HL_STEP; },
     get highlighting() { return !!S.hl; },
+    flash() { const M = cache.get(S.d), t = S.hl ? S.hl.t % HL_STEP : 9; return M && S.hl && S.hl.t < M.levels.length * HL_STEP && t < FLASH ? 0.78 * Math.sin(Math.PI * t / FLASH) : 0; },     // 바닥 반짝임 세기 (왼쪽 도면의 같은 바닥도 같이)
+    release() { if (S.on && S.p <= 0) { S.pre = false; mount(false); } unlin(); },
     hlIndex() { const M = cache.get(S.d); return S.hl && M ? Math.min(M.levels.length - 1, Math.floor(S.hl.t / HL_STEP)) : -1; },     // 지금 밝히는 층 (왼쪽 도면이 같은 층을 보임)
     hit(e) { const M = cache.get(S.d); if (!M) return false; m2.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2); v.set(m2.x, m2.y, 0.5).unproject(camera).sub(camera.position).normalize(); ray.set(camera.position, v); const b = M.box.clone(); b.max.y += tour.state.lift || 0; return ray.intersectsBox(b); },
   };

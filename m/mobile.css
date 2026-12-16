@@ -49,6 +49,9 @@ body:not(.mboot) #load { display: none; }
 #mhome .mh { display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }
 #mhome .t { font-size: clamp(46px, 11vh, 72px); line-height: .95; }
 #mhome .s { font-size: 14px; color: var(--m-con); max-width: 30em; text-wrap: balance; line-height: 1.5; }
+#mhome .world { margin-left: auto; align-self: center; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px 0 14px; border-radius: 23px; border: 1px solid var(--m-line2); background: rgba(242, 239, 232, .08); font-size: 15px; font-weight: 600; cursor: pointer; }
+#mhome .world:active { background: rgba(239, 96, 96, .16); border-color: var(--m-rail); }
+#mhome .tutb { margin-left: auto; min-height: 32px; padding: 0 4px; border: 0; background: none; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; color: var(--m-con); cursor: pointer; }
 #mhome .hangs { --hgap: 20px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 16px; row-gap: var(--hgap); }
 #mhome .hangs .rail { grid-column: 1 / -1; }
 #mhome .hang { padding: 14px 16px 16px; min-height: 124px; display: flex; flex-direction: column; }

@@ -25,11 +25,11 @@ const CSS = `
 #split.full{pointer-events:auto;cursor:none}#split.full.mv{cursor:default}
 #split.full .bar{opacity:0;transition:opacity .25s}#split.full.mv .bar{opacity:1}
 body.vid-on>*:not(#split):not(canvas){visibility:hidden!important}
-#plan{position:fixed;left:1.8vw;top:13.6vh;width:31vw;height:70vh;z-index:34;background:rgba(246,246,244,.97);border-radius:4px;box-shadow:0 10px 44px rgba(0,0,0,.36);overflow:hidden;opacity:0;transform:translateX(-14px);pointer-events:none;transition:opacity .3s,transform .4s;font-family:"Pretendard","Malgun Gothic",system-ui,sans-serif;color:#1d2226}
-body.plan-on #card{opacity:0!important}#plan.on{opacity:1;transform:none;pointer-events:auto}#plan iframe{position:absolute;left:0;top:7.4vh;width:100%;height:57vh;border:0;background:transparent;color-scheme:normal;opacity:0;transition:opacity .35s}#plan iframe.ok{opacity:1}#plan.pic iframe{display:none}#plan .pic{position:absolute;left:1vw;right:1vw;top:7.6vh;height:56.4vh}#plan .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply;opacity:0;transition:opacity .25s}#plan .pic img.on{opacity:1}
+#plan{position:fixed;left:1.8vw;top:15vh;width:24.8vw;height:56vh;z-index:34;background:#fafaf8;border-radius:3px;box-shadow:0 8px 30px rgba(0,0,0,.28);overflow:hidden;opacity:0;transform:translateX(-14px);pointer-events:none;transition:opacity .3s,transform .4s,width .35s;font-family:"Pretendard","Malgun Gothic",system-ui,sans-serif;color:#1d2226}
+body.plan-on #card{opacity:0!important}#plan.sec{width:38.5vw}#plan:not(.sec) nav.many span{padding:.5vh .24vw;font-size:1.2vh;letter-spacing:-.03em}#plan.on{opacity:1;transform:none;pointer-events:auto}#plan iframe{position:absolute;left:0;top:7.2vh;width:100%;height:43.6vh;border:0;background:transparent;color-scheme:normal;opacity:0;transition:opacity .35s}#plan iframe.ok{opacity:1}#plan.pic iframe{display:none}#plan .pic{position:absolute;left:.8vw;right:.8vw;top:7.2vh;height:43.8vh}#plan .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .25s}#plan .pic img.on{opacity:1}#plan .pic img.fl{transition:none;z-index:2}
 #plan h3{position:absolute;left:1.2vw;right:7.5vw;top:1.9vh;margin:0;font-size:2.2vh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;letter-spacing:-.01em}#plan h3 small{display:block;margin:.5vh 0 0;font-size:1.5vh;overflow:hidden;text-overflow:ellipsis;font-weight:500;color:#5c656c}
-#plan nav{position:absolute;left:.6vw;right:.6vw;bottom:.9vh;display:flex;flex-wrap:wrap;justify-content:center;gap:0 .1vw}#plan nav span{padding:.5vh .5vw;font-size:1.45vh;white-space:nowrap;font-weight:600;color:#6a737a;border-bottom:3px solid transparent;cursor:pointer}#plan nav span.on{color:#d9433f;border-color:#d9433f}
-#plan .wt{position:absolute;inset:0;display:grid;place-items:center;font-size:2vh;color:#5c656c;pointer-events:none}#plan .kk{position:absolute;right:1.1vw;top:2.2vh;font-size:1.35vh;color:#7b848a}#plan .nmtog{position:absolute;right:1.1vw;top:4.8vh;padding:.35vh .8vw;font:600 1.4vh "Pretendard","Malgun Gothic",sans-serif;color:#6a737a;background:transparent;border:1px solid #c5cacd;border-radius:20px;cursor:pointer}#plan .nmtog.on{color:#fff;background:#d9433f;border-color:#d9433f}#plan .nmtog::before{content:"끔 · ";font-weight:500}#plan .nmtog.on::before{content:"켬 · "}
+#plan nav{position:absolute;left:.6vw;right:.6vw;bottom:.9vh;display:flex;flex-wrap:wrap;justify-content:center;gap:0 .1vw}#plan nav span{padding:.5vh .5vw;font-size:1.45vh;white-space:nowrap;font-weight:600;color:#7b858b;border-bottom:3px solid transparent;cursor:pointer}#plan nav span.on{color:#d9433f;border-color:#d9433f}
+#plan .wt{position:absolute;inset:0;display:grid;place-items:center;font-size:2vh;color:#5c656c;pointer-events:none}#plan .kk{position:absolute;right:1.1vw;top:2.2vh;font-size:1.3vh;color:#8a9399}#plan .nmtog{position:absolute;right:1.1vw;top:4.8vh;padding:.35vh .8vw;font:600 1.4vh "Pretendard","Malgun Gothic",sans-serif;color:#5c656c;background:transparent;border:1px solid #c3c9cc;border-radius:20px;cursor:pointer}#plan .nmtog.on{color:#fff;background:#d9433f;border-color:#d9433f}#plan .nmtog::before{content:"끔 · ";font-weight:500}#plan .nmtog.on::before{content:"켬 · "}
 #split .fade{position:absolute;inset:0;z-index:5;background:#000;opacity:0;pointer-events:none;transition:opacity .16s}
 #split .fade.on{opacity:1}
 `;
@@ -82,17 +82,19 @@ export function createDongSplit({ videos = {}, stops, tour, dongOpen = null, can
   //   그림은 미리 뽑아 둔 것(present/tools/plan_shots.py → 발표/단면/plan_*.jpg) — 누르면 바로 뜨고 세계가 안 느려짐. 그림이 없는 동만 내부 모형 보기를 띄움
   const PL = { el: null, ifr: null, d: null, list: [], i: 0, on: false, ready: false, pics: null };
   fetch("/data/발표/구운빛/도면보기.json").then((r) => (r.ok ? r.json() : null)).then((j) => { PL.pics = j; }).catch(() => 0);
-  const picOf = (c) => { const b = PL.el.querySelector(".pic"), W = b.clientWidth || 1, H = b.clientHeight || 1; let best = null; const im = c.im || {}, nx = PL.lbl === false && (im.px || im.lx); for (const [kk, q] of Object.entries(im)) { if ((kk.length > 1) !== !!nx) continue; const k = Math.min(W / q[1], H / q[2]); if (!best || k > best.k) best = { k, u: "/data/발표/" + q[0] }; } return best?.u; };
-  function planGo(i) { PL.i = Math.max(0, Math.min(PL.list.length - 1, i)); const it = PL.list[PL.i]; if (!it) return;
-    if (it.im) { const b = PL.el.querySelector(".pic"), u = picOf(it), im = new Image(), tk = (PL.tk = (PL.tk || 0) + 1); im.alt = `${PL.d}동 ${it.t} 도면`; im.onload = () => { if (tk !== PL.tk) return; const old = [...b.children]; b.append(im); im.getBoundingClientRect(); im.classList.add("on"); for (const o of old) { o.classList.remove("on"); setTimeout(() => o.remove(), 260); } PL.el.querySelector(".wt").textContent = ""; }; im.src = u; for (const q of [PL.list[PL.i + 1], PL.list[PL.i - 1]]) if (q?.im) new Image().src = picOf(q); }
+  const picOf = (c) => { const b = PL.el.querySelector(".pic"), W = b.clientWidth || 1, H = b.clientHeight || 1; let best = null; const im = c.im || {}, nx = PL.lbl === false && (im.px || im.lx); for (const [kk, q] of Object.entries(im)) { if (kk === "fl" || (kk.length > 1) !== !!nx) continue; const k = Math.min(W / q[1], H / q[2]); if (!best || k > best.k) best = { k, kk, u: "/data/발표/" + q[0] }; } return best; };
+  function planGo(i) { PL.i = Math.max(0, Math.min(PL.list.length - 1, i)); const it = PL.list[PL.i]; if (!it) return; PL.el.classList.toggle("sec", it.id?.[0] === "S" && !!it.im);      // 단면은 실 이름이 읽히게 창을 넓힘 (층 평면으로 돌아오면 원래 폭)
+   
+    if (it.im) { const b = PL.el.querySelector(".pic"), bb = picOf(it), u = bb?.u, fu = it.im.fl?.[bb?.kk[0]]?.[0], im = new Image(), tk = (PL.tk = (PL.tk || 0) + 1); im.alt = `${PL.d}동 ${it.t} 도면`; im.onload = () => { if (tk !== PL.tk) return; const old = [...b.children]; b.append(im); PL.fl = null; if (fu) { const f = new Image(); f.className = "fl"; f.alt = ""; f.src = "/data/발표/" + fu; f.style.opacity = 0; b.append(f); PL.fl = f; } im.getBoundingClientRect(); im.classList.add("on"); for (const o of old) { o.classList.remove("on"); setTimeout(() => o.remove(), 260); } PL.el.querySelector(".wt").textContent = ""; }; im.src = u; for (const q of [PL.list[PL.i + 1], PL.list[PL.i - 1]]) if (q?.im) { new Image().src = picOf(q)?.u; const f = q.im.fl?.[picOf(q)?.kk[0]]; if (f) new Image().src = "/data/발표/" + f[0]; } }
     else PL.ifr.contentWindow?.postMessage({ iv: 1, cmd: "draw", cut: it.id }, "*");
     const sm = document.createElement("small"); sm.textContent = String(it.n || "").replace(/\s*\(?\bD\d+\)?/g, ""); PL.el.querySelector("h3").replaceChildren(`${PL.d}동 ${it.t}`, sm); [...PL.el.querySelectorAll("nav span")].forEach((x, k) => x.classList.toggle("on", k === PL.i)); }
   function planLbl() { PL.lbl = !PL.lbl; PL.el.querySelector(".nmtog").classList.toggle("on", PL.lbl); if (PL.list[PL.i]?.im) planGo(PL.i); else { const d = PL.ifr.contentDocument?.getElementById("tLbl"); if (d && d.checked !== PL.lbl) d.click(); } }   // 실 이름표 켜고 끄기 (2026-12-13 사용자)
-  function planList(cuts) { PL.ready = true; PL.list = cuts; PL.hl = -1; const nav = PL.el.querySelector("nav"); nav.innerHTML = ""; cuts.forEach((c, k) => { const b = document.createElement("span"); b.textContent = c.t; b.onclick = (ev) => { ev.stopPropagation(); planGo(k); }; nav.append(b); }); planGo(0); }
+  function planList(cuts) { PL.ready = true; PL.list = cuts; PL.hl = -1; const nav = PL.el.querySelector("nav"); nav.innerHTML = ""; nav.classList.toggle("many", cuts.length > 8); cuts.forEach((c, k) => { const b = document.createElement("span"); b.textContent = c.t; b.onclick = (ev) => { ev.stopPropagation(); planGo(k); }; nav.append(b); }); planGo(0); }
   function plan(on, d = S.dong) {
     if (!on) { PL.on = false; PL.el?.classList.remove("on"); document.body.classList.remove("plan-on"); window.focus(); return; }
     if (d === "G") return;
     if (!PL.el) { const e = document.createElement("div"); e.id = "plan"; e.innerHTML = `<iframe title="도면처럼 보기"></iframe><div class="pic"></div><h3></h3><div class="kk">← → 넘기기 · N 실명 · X 닫기</div><button class="nmtog on" type="button">실명</button><div class="wt"></div><nav></nav>`; document.body.append(e); PL.el = e; PL.ifr = e.querySelector("iframe"); PL.lbl = true; e.querySelector(".nmtog").onclick = (ev) => { ev.stopPropagation(); planLbl(); }; }
+    if (PL.lbl !== true) { PL.lbl = true; PL.el.querySelector(".nmtog").classList.add("on"); if (PL.d === d && PL.list[PL.i]?.im) planGo(PL.i); }   // 실명은 늘 켜진 채로 열림 (2026-12-15)
     PL.on = true; PL.el.classList.add("on"); document.body.classList.add("plan-on");
     if (PL.d !== d) { PL.d = d; PL.ready = false; PL.list = []; PL.i = 0; PL.ifr.classList.remove("ok"); PL.el.querySelector(".pic").innerHTML = ""; PL.el.querySelector(".wt").textContent = "도면을 불러오는 중…"; PL.el.querySelector("nav").innerHTML = ""; PL.el.querySelector("h3").textContent = `${d}동`; const c = PL.pics?.[d]; PL.el.classList.toggle("pic", !!c); if (c) planList(c); else PL.ifr.src = `${base}/viewer/index.html?d=${d}&c=1&v=draw`; }
   }
@@ -108,14 +110,16 @@ export function createDongSplit({ videos = {}, stops, tour, dongOpen = null, can
   q(".bar").addEventListener("click", (e) => { const a = e.target.closest?.("[data-a]")?.dataset.a; if (a === "back") video(false); else if (a === "pause") pause(); });
 
   // 둥지를 떠날 때는 늘 걸어 나가 플랫폼에 탐 (2026-12-12: 다시 조립되는 4초 사이에 Space 를 한 번 더 누르면 그대로 이동 구간으로 넘어가 플랫폼 안 둘러보기가 통째로 빠졌음)
-  function walkOut() { const d = stops[S.idx]?.dong; S.gone = true; Promise.resolve(onReverse(d)).then((ok) => { if (!ok) tour.next(); }); }
+  function walkOut() { const d = stops[S.idx]?.dong; S.gone = true; dongOpen.release?.(); Promise.resolve(onReverse(d)).then((ok) => { if (!ok) tour.next(); }); }
   return {
     enabled, has, state: S, plan: PL, openPlan: plan,
     // 매 장: 띄우고 거두기를 정하고, 내부 영상이 화면을 다 덮었으면 true (세계를 안 그림)
     update(dt) {
       if (!enabled) return false;
       const ts = tour.state;
-      if (PL.on && isTour()) { if (ts.phase !== "hold" || stops[ts.stop]?.dong !== PL.d) plan(false); else if (PL.ready && inplace) { const k = dongOpen.hlIndex?.() ?? -1; if (k >= 0 && k !== PL.hl && k < PL.list.length) planGo(k); PL.hl = k; } }
+      if (PL.on && isTour()) { if (ts.phase !== "hold" || stops[ts.stop]?.dong !== PL.d) plan(false); else if (PL.ready && inplace) { const k = dongOpen.hlIndex?.() ?? -1; if (k >= 0 && k !== PL.hl && k < PL.list.length) planGo(k); PL.hl = k; if (PL.fl) { const a = k >= 0 && k === PL.i ? dongOpen.flash() : 0; if (a !== PL.fa) { PL.fa = a; PL.fl.style.opacity = a.toFixed(3); } } } }
+      // 층이 벌어지면 왼쪽에 도면이 저절로 뜨고, 다시 합쳐지면 저절로 닫힘 (X 로 닫았으면 그 동에서는 다시 안 띄움) — 2026-12-15 사용자
+      if (inplace && isTour() && S.on && !S.video) { const o = dongOpen.state; if (o.open && o.p > 0.5 && !PL.on && !S.planOff && S.dong !== "G") { plan(true, o.d); S.auto = true; } else if (!o.open && S.auto) { if (PL.on) plan(false); S.auto = false; } }
       if (!isTour()) { if (PL.on) plan(false); hide(); S.idx = -1; if (inplace) dongOpen.update(null, dt); return false; }
       if (inplace) { const h = ts.phase === "hold" && has(stops[ts.stop]) && stops[ts.stop].dong !== "G"; const nx = stops[ts.stop + 1], cov = !stops[ts.stop]?.photo || ts.t > 3.4; if (ts.phase === "hold" && cov && (!h || dongOpen.state.ready) && nx && has(nx) && nx.dong !== "G") dongOpen.load(nx.dong); dongOpen.update(h ? stops[ts.stop].dong : null, S.video ? 0 : dt, cov);   // 다음 동 모형은 사진이 화면을 덮은 동안 미리 (이동 중 · 막 도착했을 때 끊기지 않게)
       }
@@ -123,7 +127,7 @@ export function createDongSplit({ videos = {}, stops, tour, dongOpen = null, can
       const i = ts.phase === "hold" ? ts.stop : -1;
       if (S.want && S.on && !S.opened) toggle();
       if (S.rev && dongOpen.state.p <= 0.001) { S.rev = false; walkOut(); }
-      if (i !== S.idx) { hide(); S.want = false; S.lit = false; S.closed = false; S.gone = false; S.idx = i; if (i >= 0) prepare(stops[i]); }
+      if (i !== S.idx) { hide(); S.want = false; S.lit = false; S.closed = false; S.gone = false; S.planOff = false; S.auto = false; S.idx = i; if (i >= 0) prepare(stops[i]); }
       if (i < 0 || !has(stops[i])) return false;
       ts.t = Math.min(ts.t, 17);                                 // 저절로 다음 동으로 넘어가지 않음 (Space · → 로)
       if (ts.photoOut && !ts.photoPin && !ts.editing) { if (ts.t > 8.3) show(stops[i]); } else hide();
@@ -132,7 +136,7 @@ export function createDongSplit({ videos = {}, stops, tour, dongOpen = null, can
     },
     // 투어 단축키보다 먼저: 처리했으면 true
     key(e) {
-      if (PL.on && isTour()) { const q = e.key.toLowerCase(); if (q === "x" || q === "escape") plan(false); else if (q === "n") planLbl(); else if (e.key === "ArrowRight") planGo(PL.i + 1); else if (e.key === "ArrowLeft") planGo(PL.i - 1); else if (q !== " " && q !== "enter" && q !== "pagedown" && q !== "v") return /^[1-9]$/.test(e.key) ? (planGo(+e.key - 1), true) : false; else { if (q === "v") plan(false); return this.step(e); } return true; }
+      if (PL.on && isTour()) { const q = e.key.toLowerCase(); if (q === "x" || q === "escape") { S.planOff = true; plan(false); } else if (q === "n") planLbl(); else if (e.key === "ArrowRight") planGo(PL.i + 1); else if (e.key === "ArrowLeft") planGo(PL.i - 1); else if (q !== " " && q !== "enter" && q !== "pagedown" && q !== "v") return /^[1-9]$/.test(e.key) ? (planGo(+e.key - 1), true) : false; else { if (q === "v") plan(false); return this.step(e); } return true; }
       return this.step(e);
     },
     step(e) {

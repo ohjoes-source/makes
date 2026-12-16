@@ -5,7 +5,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 export function createHud({ man, factsOf }) {
   const card = $("card"), title = $("title"), route = $("route"), toastEl = $("toast");
   let ticks = [], unit = null, done = route.querySelector(".done"), builtFor = null;
-  $("brand").innerHTML = `<b>Makes</b>${esc(man.name)}`;
+  $("brand").innerHTML = "<b>Makes</b>";
   $("keys").innerHTML = ["<kbd>Space</kbd> 다음", "<kbd>←</kbd> 이전", "<kbd>P</kbd> 멈춤", "<kbd>1</kbd>–<kbd>9</kbd> 동으로",
     "<kbd>A</kbd> 자동/수동", "<kbd>T</kbd> 시간", "<kbd>Q</kbd> 품질", "<kbd>H</kbd> 글 숨김", "<kbd>F</kbd> 전체 화면", "<kbd>R</kbd> 녹화", "<kbd>`</kbd> FPS 자세히"].join(" · ");
 

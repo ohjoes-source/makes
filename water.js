@@ -243,7 +243,7 @@ const OCEAN_FS = /* glsl */`
   uniform samplerCube uSky; uniform sampler2D uRefl; uniform mat4 uReflMat; uniform float uHasRefl;
   uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uSunI; uniform float uTime; uniform float uLake;
   uniform vec3 uAbs; uniform vec3 uScat; uniform float uWind; uniform float uFoamBias; uniform float uFoamCov; uniform float uRough;
-  uniform float uSSS; uniform float uBack; uniform float uExpo; uniform float uBio; uniform vec4 uBioHit[4]; uniform float uWet;
+  uniform float uSSS; uniform float uBack; uniform float uExpo; uniform float uBio; uniform vec2 uBioR; uniform vec4 uBioHit[4]; uniform float uWet;
   uniform vec3 uFogColor; uniform vec3 uFogSun; uniform float uFogDensity; uniform float uFogFall; uniform float uFogH0;
   #define PI 3.14159265
   float h21( vec2 p ) { vec3 p3 = fract( vec3( p.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
@@ -391,15 +391,18 @@ const OCEAN_FS = /* glsl */`
       alpha = mix( alpha, 1.0, clamp( foam, 0.0, 1.0 ) );
       // 생물발광 (G동 기억 장면 — 부서지는 물결 · 거품이 푸르게, 돌이 떨어진 자리에서 빛 고리가 번짐)
       if ( uBio > 0.001 ) {
-        float sp = pow( vn( lag * 3.1 + uTime * 0.7 ) * vn( lag * 7.3 - uTime * 1.1 ), 3.0 );
-        float bio = smoothstep( 95.0, 60.0, length( vW.xz - vec2( -48.0, 742.0 ) ) ) * ( shoreF * 0.55 + coverage * 0.45 ) * ( 0.08 + 3.2 * sp ) * ( 0.6 + 0.4 * sin( uTime * 1.3 + depth * 5.0 ) );
+        // 흔들린 물에서만 빛남 (2026-12-15 사용자: 물결치면서 자연스럽게): 부서지는 물가 파도 + 흰 물결 + 가파른 마루, 플랑크톤이 많은 곳 · 적은 곳, 거품 무늬의 올 + 잔 반짝임
+        float sl = length( slopes ), bloomP = smoothstep( 0.3, 0.7, vn( lag * 0.035 + 11.0 ) * 0.62 + vn( lag * 0.12 - 4.0 ) * 0.38 );
+        float crestB = smoothstep( 0.04, 0.34, vH ) * smoothstep( 0.07, 0.26, sl ), lace = smoothstep( 0.34, 0.72, pattern );
+        float glit = pow( vn( lag * 6.7 + uTime * 0.5 ) * vn( lag * 13.1 - uTime * 0.8 ), 4.0 ) * 9.0 * ( 1.0 - smoothstep( 0.03, 0.2, footprint ) );
+        float bio = smoothstep( uBioR.y, uBioR.x, length( vW.xz - vec2( -48.0, 742.0 ) ) ) * ( min( shoreF, 0.8 ) * ( 0.42 + 0.5 * bloomP ) + whitecaps * 0.5 + crestB * ( 0.15 + 0.85 * bloomP ) * 0.8 + 0.012 * bloomP ) * ( 0.07 + 1.15 * lace * ( 0.45 + 0.9 * vn( lag * 1.7 - uTime * 0.25 ) ) + glit );
         for ( int i = 0; i < 4; i++ ) {
           vec4 h = uBioHit[ i ]; float age = uTime - h.z;
           if ( age > 0.0 && age < 7.0 ) { float r = length( vW.xz - h.xy );
             float R = 1.0 + h.w * ( 1.0 - exp( -age * 1.6 ) ); float g = pow( vn( vW.xz * 5.5 + h.xy ) * vn( vW.xz * 11.0 - uTime * 0.6 ), 2.0 );   // 흩뿌려진 자리가 은은하게 (고리 없음 — 2026-12-09)
             float q = vn( vW.xz * 0.45 / max( 1.0, R * 0.12 ) + h.xy * 0.1 ); bio += smoothstep( 0.25, 0.8, q * exp( -r * r / ( R * R ) ) * 1.5 ) * exp( -age * 0.8 ) * ( 0.03 + 1.1 * g ) / max( 1.0, R * 0.16 ); }
         }
-        src += vec3( 0.04, 0.5, 1.0 ) * bio * uBio * 2.4;
+        src += mix( vec3( 0.008, 0.17, 0.62 ), vec3( 0.10, 0.80, 1.0 ), smoothstep( 0.05, 0.8, bio ) ) * min( bio, 1.6 ) * uBio * 2.2;
         alpha = max( alpha, clamp( bio * uBio * 0.6, 0.0, 1.0 ) );
       }
       // 물가 바로 앞은 얇게 (모래로 스며듦)
@@ -518,7 +521,7 @@ export function createWater(renderer, env, { seaLevel = -2.25, preset = "breezy"
     uRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uHasRefl: { value: 0 },
     uSea: { value: seaLevel }, uHasShore: { value: 0 }, uSunI: { value: 3 }, uLake: { value: 0 },
     uAbs: { value: new THREE.Vector3() }, uScat: { value: new THREE.Vector3() }, uWind: { value: 6 }, uFoamBias: { value: 0.58 }, uFoamCov: { value: 1 },
-    uRough: { value: 0.035 }, uSSS: { value: 1 }, uBack: { value: 0.035 }, uExpo: { value: 1 }, uShoreAmp: { value: 0.32 }, uShorePeriod: { value: 9 }, uBio: { value: 0 }, uBioHit: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -99, 0)) },
+    uRough: { value: 0.035 }, uSSS: { value: 1 }, uBack: { value: 0.035 }, uExpo: { value: 1 }, uShoreAmp: { value: 0.32 }, uShorePeriod: { value: 9 }, uBio: { value: 0 }, uBioR: { value: new THREE.Vector2( 60, 95 ) }, uBioHit: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, -99, 0)) },
   };
   setSpectrum(); seaParams();
   const blend = { transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -534,7 +537,9 @@ export function createWater(renderer, env, { seaLevel = -2.25, preset = "breezy"
     WU.uShore.value = tex; WU.uHasShore.value = tex ? 1 : 0;
   }
   let lastT = null;
+  let mN = 0;
   function update(t) {
+    if (window.__MOBILE && lastT !== null && (refl.seen < 0.03 || ((mN++) & 1))) { WU.uSky.value = env.cubeTexture(); return; }
     const dt = lastT === null ? 1 / 60 : THREE.MathUtils.clamp(t - lastT, 0, 0.1); lastT = t;
     WU.uSky.value = env.cubeTexture(); lakeMat.uniforms.uSky.value = WU.uSky.value;
     WU.uSunI.value = env.sun.intensity * (env.sun.userData.k ?? 1); lakeMat.uniforms.uSunI.value = WU.uSunI.value;
@@ -570,7 +575,7 @@ export function createWater(renderer, env, { seaLevel = -2.25, preset = "breezy"
     cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
   }
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-  const refl = { on: true, scale: 0.4, every: 2, n: 0, seen: 1, chk: 0, occ: null };
+  const refl = { on: true, scale: 0.4, every: window.__MOBILE ? 3 : 2, n: 0, seen: 1, chk: 0, occ: null };
   // 바다가 화면에 실제로 보이는가: 화면 격자 광선 → 해수면과 만나는 점까지 높이 그림(occ.at — 지형 · 건물 · 다리)으로 가림을 봄 (10 프레임마다)
   const _d = new THREE.Vector3(), _o = new THREE.Vector3();
   function seaVisible(camera) {
@@ -588,8 +593,8 @@ export function createWater(renderer, env, { seaLevel = -2.25, preset = "breezy"
     return vis / n;
   }
   function renderReflection(scene, camera, w, h) {
+    if (refl.chk++ % 10 === 0) refl.seen = camera.position.y < seaLevel + 1 ? 1 : seaVisible(camera);
     if (!refl.on || camera.position.y < seaLevel) { WU.uHasRefl.value = 0; return; }
-    if (refl.chk++ % 10 === 0) refl.seen = seaVisible(camera);
     if (refl.seen < 0.06) { WU.uHasRefl.value = 0; return; }           // 바다가 (거의) 안 보이면 반사를 그리지 않음 (시작 투시도 · 마을 안)
     if (refl.every > 1 && (refl.n++ % refl.every) && WU.uHasRefl.value) return;   // 두 프레임에 한 번 (TAA 가 섞어 줌)
     const rw = Math.max(2, Math.round(w * refl.scale)), rh = Math.max(2, Math.round(h * refl.scale));

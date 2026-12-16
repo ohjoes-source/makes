@@ -549,9 +549,16 @@ export function buildTerrain(renderer, { ground, contacts, rect, sea, size = 204
         if (hi - lo < (rd ? 0.8 : 1.0) || c8[k * 4 + 3] < 30) continue;
         c8[k * 4 + 3] = 40; n++; if (rd) { nRoad++; if (nRoad % 60 === 1 && smp.length < 40) smp.push([R.x0 + (i + 0.5) / size * W, Hf[k], R.z1 - (j + 0.5) / size * Hh, gx, gz]); }
       }
+      // 옹벽 속에 남은 풀 · 시멘트 얼룩 메우기 (2026-12-16 시작 장면 — 둥지 옆 옹벽에 청록 · 갈색 얼룩): 옹벽 칸에 이어진 가파른 칸(38° 넘음)으로 2m 쯤 번짐
+      { let fill = 0, F = []; const g2 = Math.tan(38 * Math.PI / 180); for (let k = 0; k < N; k++) if (c8[k * 4 + 3] === 40) F.push(k);
+        for (let it = 0, m = Math.max(2, Math.round(2.4 / px)); it < m && F.length; it++) { const G = []; for (const k of F) for (const o of [1, -1, size, -size]) { const q = k + o, i = q % size; if (q < 3 * size || q >= N - 3 * size || i < 3 || i > size - 4) continue; const a = c8[q * 4 + 3]; if (a === 40 || a < 30 || c8[q * 4] > 90 || c8[q * 4 + 1] > 90 || c8[q * 4 + 2] > 90 || f8[q * 4 + 2] > 127) continue;
+            if (Math.hypot(Hf[q + 1] - Hf[q - 1], Hf[q + size] - Hf[q - size]) / (2 * px) < g2) continue; c8[q * 4 + 3] = 40; fill++; G.push(q); } F = G; }
+        for (let it = 0; it < 5; it++) { const G = []; for (let j = 3; j < size - 3; j++) for (let i = 3; i < size - 3; i++) { const q = j * size + i; if (c8[q * 4 + 3] === 40 || c8[q * 4] > 90 || c8[q * 4 + 1] > 90 || f8[q * 4 + 2] > 127) continue;   // 옹벽에 둘러싸인 구멍
+            let m = 0; for (const o of [1, -1, size, -size, size + 1, size - 1, -size + 1, -size - 1]) if (c8[(q + o) * 4 + 3] === 40) m++; if (m >= 5) G.push(q); } for (const q of G) { c8[q * 4 + 3] = 40; fill++; } if (!G.length) break; }
+        this.wallFill = fill; }
       cTex.needsUpdate = true; this.wallStats = { n, road: nRoad, smp }; return n;
     },
-    fieldRaw(x, z) { const i = Math.round((x - R.x0) / W * size - 0.5), j = Math.round((R.z1 - z) / Hh * size - 0.5); if (i < 0 || j < 0 || i >= size || j >= size) return null; const k = (j * size + i) * 4; return [f8[k], f8[k + 1], f8[k + 2], f8[k + 3], c8[k], c8[k + 1]]; },   // (밭 그림 r g b a · 종류 r g — 비닐하우스 자리)
+    fieldRaw(x, z) { const i = Math.round((x - R.x0) / W * size - 0.5), j = Math.round((R.z1 - z) / Hh * size - 0.5); if (i < 0 || j < 0 || i >= size || j >= size) return null; const k = (j * size + i) * 4; return [f8[k], f8[k + 1], f8[k + 2], f8[k + 3], c8[k], c8[k + 1], c8[k + 2], c8[k + 3]]; },   // (밭 그림 r g b a · 종류 r g — 비닐하우스 자리)
     yardAt(x, z) { const i = Math.round((x - R.x0) / W * size - 0.5), j = Math.round((R.z1 - z) / Hh * size - 0.5); if (i < 0 || j < 0 || i >= size || j >= size) return false; const k = (j * size + i) * 4; return f8[k + 3] > 100 && f8[k + 3] < 160 && c8[k] < 90; },
     //   force = 비탈이어도 다각형 안은 포장 (실제로 지은 앞마당 — 랜드마크, 2026-11-29)
     paintPlaza(polys, grow = 14, seaY = -1e9, force = false) {
@@ -676,7 +683,7 @@ function coarse(m) {
   }
   return new THREE.BufferAttribute(new Uint32Array(out), 1);
 }
-export function terrainLOD(tiles, cam, far = 260) { for (const m of tiles) { const g = m.geometry, b = g.boundingBox, u = g.userData; if (!u.coarse) continue; const dx = Math.max(b.min.x - cam.position.x, 0, cam.position.x - b.max.x), dz = Math.max(b.min.z - cam.position.z, 0, cam.position.z - b.max.z), dy = Math.max(0, cam.position.y - b.max.y), d = Math.hypot(dx, dy, dz) * Math.tan((cam.fov || 55) * Math.PI / 360) / 0.52, w = g.index === u.coarse ? d > far - 25 : d > far, ix = w ? u.coarse : u.full; if (g.index !== ix) g.setIndex(ix); } }
+export function terrainLOD(tiles, cam, far = window.__MOBILE ? 150 : 260) { for (const m of tiles) { const g = m.geometry, b = g.boundingBox, u = g.userData; if (!u.coarse) continue; const dx = Math.max(b.min.x - cam.position.x, 0, cam.position.x - b.max.x), dz = Math.max(b.min.z - cam.position.z, 0, cam.position.z - b.max.z), dy = Math.max(0, cam.position.y - b.max.y), d = Math.hypot(dx, dy, dz) * Math.tan((cam.fov || 55) * Math.PI / 360) / 0.52, w = g.index === u.coarse ? d > far - 25 : d > far, ix = w ? u.coarse : u.full; if (g.index !== ix) g.setIndex(ix); } }
 
 // 지형 재질 — 종류 그림(도로 · 보도 · 호수) + 높이 · 기울기 · 잡음으로 풀 · 숲 바닥 · 모래 · 바위를 섞음. 질감 배열 층:
 //   0 풀 · 1 숲 바닥 · 2 모래 · 3 바위 · 4 아스팔트 · 5 보도블록  (textures.js 차례 = TERRAIN_IDS)
@@ -699,7 +706,7 @@ export function terrainMaterial(tex, field, sea) {
         varying vec3 vWP; varying vec3 vWN;
         uniform highp sampler2DArray tTD, tTN, tTA; uniform sampler2D tCls, tFld; uniform vec4 uClsB; uniform float uHasCls, uSea;
         uniform float uTime; uniform vec3 uSunColor; uniform float uWet; uniform float uNight; uniform float uCaustic;
-        uniform vec4 uNoVeg0, uNoVeg1; uniform sampler2D tNoM;
+        uniform float uLawn; uniform vec4 uNoVeg0, uNoVeg1; uniform sampler2D tNoM;
         vec2 noM( vec2 w ) { vec2 dd = w - uNoVeg0.xy, u = ( vec2( uNoVeg0.z * dd.x - uNoVeg0.w * dd.y, uNoVeg0.w * dd.x + uNoVeg0.z * dd.y ) - uNoVeg1.xy ) / max( uNoVeg1.zw - uNoVeg1.xy, vec2( 0.001 ) ); if ( uNoVeg1.z < uNoVeg1.x || min( u.x, u.y ) < 0.0 || max( u.x, u.y ) > 1.0 ) return vec2( 0.0 ); return texture2D( tNoM, u ).rg; }
         float parcelH( vec2 c ) { vec3 p3 = fract( vec3( c.xyx ) * 0.1031 ); p3 += dot( p3, p3.yzx + 33.33 ); return fract( ( p3.x + p3.y ) * p3.z ); }
         vec2 tcH( vec2 p ) { p = vec2( dot( p, vec2( 127.1, 311.7 ) ), dot( p, vec2( 269.5, 183.3 ) ) ); return fract( sin( p ) * 43758.5453 ); }
@@ -895,7 +902,7 @@ export function terrainMaterial(tex, field, sea) {
         // 옹벽 · 석축 (cTex a ≈ 40 — paintWalls, 2026-11-29 24차): 가파른 면에만. 80m 구역마다 석축(줄 지은 화강석 막돌) · 보강토 블록 · 콘크리트 옹벽(거푸집 줄 · 물빼기 구멍)
         //   무늬는 x · z 두 축 투영을 면 방향으로 섞음 (트라이플래너 — 면 법선에서 가로 방향을 바로 잡으면 지형 삼각형마다 방향이 달라 줄눈이 비스듬히 갈라졌음)
         float wlK = 0.0;
-        { float wm = ( 1.0 - smoothstep( 0.17, 0.3, cl.a ) ) * smoothstep( 0.08, 0.2, slope ) * uHasCls;   // (25차 — 길가 둑 30° 까지)
+        { float wm = max( ( 1.0 - smoothstep( 0.17, 0.3, cl.a ) ) * smoothstep( 0.08, 0.2, slope ), max( smoothstep( 0.2, 0.34, slope ) * ( 1.0 - smoothstep( 0.45, 0.6, cl.a ) ) * ( 1.0 - fmK ), smoothstep( 0.34, 0.52, slope ) * max( cl.r, cl.g ) ) ) * uHasCls;   // (25차 — 길가 둑 30° 까지)
           if ( wm > 0.01 ) {
             vec3 N0 = NW; float st = parcelH( floor( P.xz / 80.0 ) + 17.0 );
             float ax = pow( abs( N0.x ), 4.0 ), az = pow( abs( N0.z ), 4.0 ), sw = max( ax + az, 1e-4 ); ax /= sw; az /= sw;
@@ -939,6 +946,10 @@ export function terrainMaterial(tex, field, sea) {
         { // 초록이 빨강 · 파랑보다 튀는 만큼을 덜어 올리브 쪽으로 (도로 · 보도는 그대로) — 위성 색조를 입힌 뒤에도 풀이 형광색이 되지 않게
           float gx = max( diffuseColor.g - max( diffuseColor.r, diffuseColor.b ), 0.0 ) * ( 1.0 - max( cl.r, cl.g ) ) * ( 1.0 - 0.65 * fmK );   // (논 벼는 연두를 살림)
           diffuseColor.r += 0.52 * gx; diffuseColor.g -= 0.24 * gx; diffuseColor.b += 0.12 * gx; }
+        if ( uLawn > 0.001 ) {                                                    // 짧은 잔디가 깔린 땅 (시작 장면 — 풀 포기 사이로 흙이 비치지 않게): 잔 잎 결 · 얼룩
+          float lw = uLawn * ( 1.0 - smoothstep( 0.08, 0.3, max( cl.r, cl.g ) ) ) * ( 1.0 - fmK ) * ( 1.0 - ydK ) * ( 1.0 - pzK ) * ( 1.0 - wlK ) * ( 1.0 - sandT ) * ( 1.0 - smoothstep( 0.2, 0.4, slope ) ) * smoothstep( 0.45, 0.6, cl.a );
+          float bl = pnoise( P.xz * vec2( 31.0, 47.0 ) ) * 0.6 + pnoise( P.xz * vec2( 83.0, 61.0 ) + 3.0 ) * 0.4;
+          diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.026, 0.043, 0.010 ), vec3( 0.085, 0.115, 0.032 ), bl * bl ) * ( 0.75 + 0.5 * n2 ), lw * 0.94 ); }
         gTN = S.n; gRough = clamp( S.a.g, 0.35, 1.0 ); gAO = S.a.r; gWallK = wlK;
         { float wetB = ( 1.0 - smoothstep( uSea - 0.1, uSea + 0.75, P.y ) ) * smoothstep( uSea - 1.2, uSea - 0.3, P.y );   // 파도가 쓸고 간 젖은 모래: 반들거려 하늘이 비침
           gRough = mix( gRough, 0.1, wetB * 0.85 ); gTN = normalize( mix( gTN, vec3( 0.0, 0.0, 1.0 ), wetB * 0.6 ) ); }
@@ -964,6 +975,6 @@ export function terrainMaterial(tex, field, sea) {
             reflectedLight.directDiffuse += diffuseColor.rgb * uSunColor * cs * k * 2.6 * uCaustic;
           } }`);
   };
-  m.customProgramCacheKey = () => "terrain-photo5";
+  m.customProgramCacheKey = () => "terrain-photo8";
   return noEdge(m);
 }

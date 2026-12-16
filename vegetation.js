@@ -266,9 +266,14 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
       // 뿌리 쪽 그늘(포기 속은 어두움 — 깊이감) · 큰 얼룩으로 싱싱한 풀 ↔ 조금 마른 풀 (여름이라 대부분 초록), 2026-11-29
       .replace("#include <color_fragment>", `#include <color_fragment>
         { float gv = 0.5 + 0.25 * sin( vGW.x * 0.083 + sin( vGW.y * 0.061 ) * 2.3 ) + 0.25 * sin( vGW.y * 0.107 + vGW.x * 0.041 );
-          diffuseColor.rgb *= mix( vec3( 0.9, 1.0, 0.86 ), vec3( 1.12, 1.04, 0.8 ), smoothstep( 0.62, 0.95, gv ) * 0.75 ) * mix( 0.42, 1.0, smoothstep( 0.0, 0.6, vGH ) ); }`);
+          diffuseColor.rgb *= mix( vec3( 0.9, 1.0, 0.86 ), vec3( 1.12, 1.04, 0.8 ), smoothstep( 0.62, 0.95, gv ) * 0.75 ) * mix( 0.42, 1.0, smoothstep( 0.0, 0.6, vGH ) ); }`)
+      // 역광: 해를 마주 보면 얇은 잎 끝이 햇빛을 통과시켜 노랗게 빛남 (2026-12-16 시작 장면) — 그늘에서는 빛나지 않게 직접광이 든 만큼만
+      .replace("#include <opaque_fragment>", `{ vec3 vd = normalize( vViewPosition ); float bk = pow( max( -dot( vd, normalize( ( viewMatrix * vec4( uSunDir, 0.0 ) ).xyz ) ), 0.0 ), 2.0 );
+          float lit = dot( reflectedLight.directDiffuse, vec3( 0.333 ) ) / max( dot( diffuseColor.rgb, vec3( 0.333 ) ), 0.02 );
+          outgoingLight += diffuseColor.rgb * vec3( 1.25, 1.1, 0.45 ) * min( lit, 1.5 ) * bk * 1.5 * smoothstep( 0.15, 0.7, vGH ); }
+        #include <opaque_fragment>`);
   };
-  gmat.customProgramCacheKey = () => "grass5"; noEdge(gmat);
+  gmat.customProgramCacheKey = () => "grass6"; noEdge(gmat);
   const grass = new THREE.Mesh(ig, gmat); grass.frustumCulled = false; grass.name = "풀"; grass.receiveShadow = true; grass.castShadow = false;
   scene.add(grass);
   // ── 벼 (논 — 카메라 둘레 3D 포기, 2026-11-29 환경 실사화) ──
@@ -344,7 +349,7 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
     const gv = grass.visible, rv = rice.visible; grass.visible = true; rice.visible = true; GU.uCam.value.copy(at); rice.userData.U.uCam.value.copy(at); TU.uTreeCam.value.copy(at);
     return () => { [...near, ...midM].forEach(([ib, il]) => { ib.count = il.count = 0; }); grass.visible = gv; rice.visible = rv; lastPos.set(1e9, 0, 0); };
   }
-  return { spotsAll: lists.flat(),
+  return { spotsAll: lists.flat(), grassRad(r) { GU.uRad.value = r || gRad; },      // (좁히면 같은 포기가 카메라 둘레에 촘촘해짐 — 시작 장면)
     group, grass, rice, prewarm, nearMeshes: near.flat(), midMeshes: midM.flat(), bush: V[4] ? { leaf: V[4].leaf, branch: V[4].branch, lmap: V[4].lmat?.map, bmap: V[4].bmat?.map } : null,   // (길가 관목 · 화단이 같은 덤불을 씀 — shrubs.js)
     update(cam) {
       TU.uTreeCam.value.copy(cam.position); TU.uTreeFade.value += (fadeWant - TU.uTreeFade.value) * 0.08; TU.uTreeMid.value += (midWant - TU.uTreeMid.value) * 0.12; CARD_SH.uTreeFade.value = Math.min(42, TU.uTreeMid.value);

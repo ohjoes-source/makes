@@ -30,7 +30,47 @@ function renderPlats() {
 }
 const pages = [home, platPg, pick];
 function show(pg) { for (const p of pages) p.classList.toggle("on", p === pg); }
-function showPlat() { renderPlats(); show(platPg); }
+function showPlat() { renderPlats(); show(platPg); setTimeout(() => tut("plat"), 350); }
+
+// ── 세계관 (발표의 흑백 영화 여덟 장면) ──
+async function openFilm() {
+  tryLandscape();
+  try { const m = await import("./mfilm.js"); window.__film = m.playFilm(window.__FILM || [], () => { window.__film = null; }); } catch (e) { console.warn("[휴대폰] 세계관 영상", e); }
+}
+
+// ── 튜토리얼 (src/coach.js) — 보겠다고 한 사람만, 화면마다 처음 한 번씩. Station 페이지와 같은 저장 칸(m-tut · m-tut-done)을 씀 ──
+const tutDone = () => new Set((sget("m-tut-done") || "").split(",").filter(Boolean));
+let tutMove = 0, tutLook = 0;
+const TUT = {
+  home: () => [
+    { el: "#mhome .world", title: "세계관부터 볼까요?", text: "왜 이 세계를 만들었는지 짧은 흑백 영화로 알려 줘요.", round: 24 },
+    { el: '#mhome [data-m="inside"]', title: "Station, 동 안 보기", text: "건물을 층별로 펼치고 도면처럼 잘라 봐요. 방을 골라 안으로 들어갈 수도 있어요." },
+    { el: '#mhome [data-m="ride"]', title: "Synapse, 플랫폼 타기", text: "플랫폼을 골라 타고 브릿지를 따라 동과 동 사이를 다녀요." },
+    { el: '#mhome [data-m="walk"]', title: "Space, 걸어서 체험", text: "마을과 브릿지를 직접 걸어요. 다닌 길은 나만의 지도가 돼요." }],
+  plat: () => [
+    { el: "#mplat .strip", title: "플랫폼을 골라 보세요", text: "옆으로 밀면 35개가 있어요. 마음에 드는 것을 눌러 보세요.", act: () => pv.classList.contains("on"), pad: 2, at: "top" },
+    { el: "#mpv .pvm", title: "돌려 보세요", text: "3D를 끌면 돌아가고, 두 손가락으로 벌리면 가까워져요." },
+    { el: "#mpv .go", title: "마음에 들면 출발", text: "양옆 화살표로 다른 플랫폼도 바로 볼 수 있어요.", round: 24 }],
+  ride: () => [stepStick(), stepLook(),
+    { el: "#mbtns", title: "출발은 여기서", text: "지금 할 수 있는 일이 여기에 단추로 나와요. 동에 닿으면 체험하기가 나타나요.", round: 24 }, stepMenu("시간과 화질, 다닌 지도, 플랫폼 바꾸기가 들어 있어요.")],
+  walk: () => [stepStick(), stepLook(), stepMenu("날아다니기, 걷는 속도, 시간과 화질을 바꿀 수 있어요.")],
+  stop: () => [{ el: () => $("#mbtns .big") || $("#mbtns"), title: "동에 도착했어요", text: "체험하기를 누르면 브릿지를 건너 건물 안으로 들어가요. 스토리 보기에는 이 자리의 이야기가 있어요.", round: 27 }],
+};
+const stepStick = () => ({ el: "#mstick", title: "막대를 밀어 걸어 보세요", text: "미는 쪽으로 걷고, 끝까지 밀면 빨라져요.", round: 70, before: () => { tutMove = 0; }, act: () => tutMove > 0.6 });
+const stepLook = () => ({ el: () => ({ left: innerWidth * 0.32, top: innerHeight * 0.16, right: innerWidth * 0.8, bottom: innerHeight * 0.66, width: innerWidth * 0.48, height: innerHeight * 0.5 }), title: "화면을 끌어 둘러보세요", text: "밝은 곳을 손가락으로 끌면 고개가 돌아가요.", before: () => { tutLook = 0; }, act: () => tutLook > 120 });
+const stepMenu = (t) => ({ el: "#mtop button", title: "설정은 여기", text: t, round: 30 });
+function tut(part, force) {
+  if (!window.__coach || window.__coach.live() || $("#ma2hs")?.classList.contains("on") || (!force && (sget("m-tut") !== "yes" || tutDone().has(part)))) return;
+  const steps = TUT[part]?.(); if (!steps) return;
+  window.__coach.run(steps, { onEnd: (why) => { const d = tutDone(); d.add(part); if (why === "end") for (const k of Object.keys(TUT)) d.add(k); sset("m-tut-done", [...d].join(",")); } });
+}
+function tutAgain() { sset("m-tut", "yes"); sset("m-tut-done", ""); tut(home.classList.contains("on") ? "home" : platPg.classList.contains("on") ? "plat" : mode === "walk" ? "walk" : "ride", true); }
+let tutAsked = false;
+async function askTut() {                                                  // 홈 화면 추가 창 다음에
+  if (tutAsked || sget("m-tut") || !window.__coach || window.__coach.live() || !(home.classList.contains("on") || document.body.classList.contains("mready"))) return; tutAsked = true;
+  const y = await window.__coach.ask({ title: "처음 오셨나요?", text: "어떻게 보고 움직이는지 짧게 알려 드릴게요. 1분이면 끝나요.", yes: "튜토리얼 보기", no: "바로 시작" });
+  sset("m-tut", y ? "yes" : "no"); if (y && home.classList.contains("on")) tut("home");
+}
 
 function parseHash() {
   const h = (location.hash || "").replace(/^#/, "").toLowerCase();
@@ -45,6 +85,8 @@ function setHash(h) { if (location.hash !== "#" + h) { try { history.replaceStat
 
 home.addEventListener("click", (e) => {
   const b = e.target.closest("button[data-m]"); if (!b) return;
+  if (b.dataset.m === "film") { openFilm(); return; }
+  if (b.dataset.m === "tut") { tutAgain(); return; }
   if (b.dataset.m === "ride") { setHash("ride"); showPlat(); }
   else if (b.dataset.m === "inside") { setHash("inside"); show(pick); }
   else { tryLandscape(); start("walk"); }
@@ -100,7 +142,7 @@ function boot(m) {
   document.body.classList.add("mboot");
   booted = (async () => {
     await usePlatform(platNo);
-    await import("./bvhphys.js"); await import("../main.js");
+    await import("./mrender.js"); await import("./bvhphys.js"); await import("../main.js");
     await waitFor(() => window.__p && window.__p.player && document.getElementById("load")?.classList.contains("gone"), 900000);
     afterBoot(); return window.__p;
   })();
@@ -210,6 +252,9 @@ let PRESETS = null;
 function afterBoot() {
   const P = window.__p;
   document.body.classList.add("mready");
+  P.post.opts.grain = 0;                                                                          // 필름 알갱이는 작은 화면을 키울 때 모래처럼 보임 (2026-12-16)
+  setInterval(furnCull, 200);
+  try { P.scene.updateMatrixWorld(true); window.__mFreeze?.(P.scene); } catch { /* */ }
   if (mode === "ride" && P.ride) P.ride.view = 3;                                                // 플랫폼 타기 = 늘 플랫폼 안에서 걷기 (시점 단추 없음 — 2026-12-13 사용자)
   // 내부 모형은 미리 받지 않음 — 플랫폼이 그 동에 멈췄을 때만 (체험하기를 빨리)
   if (P.dongIn) { origPrewarm = P.dongIn.prewarm; P.dongIn.prewarm = async () => false; }
@@ -218,6 +263,24 @@ function afterBoot() {
   lock(); ui();
   setInterval(ui, 300);
   window.addEventListener("hashchange", () => { const h = parseHash(); if (!h) { show(home); return; } if (h.m === "inside") { show(pick); return; } if (h.pick) { showPlat(); return; } if (h.m !== mode || (h.p && h.p !== platNo)) start(h.m, h.p); });
+}
+
+// 동 안: 지금 층의 가구만 그림 (층 사이가 트인 동은 위아래 한 층까지, 밖에서 볼 때는 모두)
+const OPEN_D = new Set(["C", "D", "E", "I"]);
+function furnCull() {
+  const P = window.__p, I = P?.dongIn; if (!I?.cache) return;
+  const inside = I.isInside?.(), act = I.active?.(), far = window.__mFar || 1;
+  for (const [d, D] of I.cache) {
+    if (!D.on) continue;
+    const y = P.camera.position.y - D.e.place.z0, LV = D.meta.levels || [], cut = inside && d === act;
+    for (const o of D.group.children) {
+      if (o.userData.kind !== "furniture") continue;
+      const i = +String(o.userData.mlv || o.name).replace(/^L(\d+).*/, "$1"), k = LV.findIndex((l) => l.i === i);
+      if (!cut || k < 0) { o.visible = true; continue; }
+      const lo = LV[k].fl, hi = LV[k].top ?? LV[k + 1]?.fl ?? lo + 3.2, m = OPEN_D.has(d) && far > 0.7 ? 3.4 : 0;
+      o.visible = y > lo - 0.9 - m && y < hi + 0.9 + m;
+    }
+  }
 }
 
 // ── 터치 조작 ──
@@ -241,7 +304,7 @@ tc.addEventListener("pointermove", (e) => {
   const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY;
   const k = 2.1 * (window.__lookK || 1);
   if (!document.pointerLockElement) lock();
-  window.__fakeLook(dx * k, dy * k);
+  window.__fakeLook(dx * k, dy * k); tutLook += Math.abs(dx) + Math.abs(dy); lookT.n++;
   e.preventDefault();
 });
 const lookEnd = (e) => { if (look && e.pointerId === look.id) look = null; };
@@ -258,6 +321,7 @@ function moveStick(e) {
   knob.style.transform = `translate(${dx}px, ${dy}px)`;
   const nx = dx / R, ny = dy / R, dead = 0.28;
   press("KeyW", "w", ny < -dead); press("KeyS", "s", ny > dead); press("KeyA", "a", nx < -dead); press("KeyD", "d", nx > dead);
+  if (Math.hypot(nx, ny) > dead) { const n = performance.now(); tutMove += Math.min(0.1, (n - (mv.t || n)) / 1000) + 0.02; mv.t = n; }
   press("ShiftLeft", "Shift", d >= R * 0.98 && ny < -0.6);          // 끝까지 밀면 뛰기 (날 때는 빨리)
 }
 
@@ -271,7 +335,7 @@ btns.addEventListener("pointerdown", (e) => {
   else if (a === "q") tap("KeyQ", "q");
   else if (a === "next") { if (P?.tour?.state?.phase === "travel") P.tour.next(); else tap("Space", " "); }   // 이동 중 = 한 번에 도착 (발표 화면 키보드는 두 번 눌러야 건너뜀)
   else if (a === "skip") { tap("Space", " "); if (window.__exp?.rev?.on) tap("Space", " "); }
-  else if (a === "restart") P?.tour?.jump(0);
+  else if (a === "restart") { P.tour.jump(0); toRide(); }
   else if (a === "story") openStory(P?.stops?.[P?.tour?.state?.stop]?.dong);
   else if (a === "exp") window.__exp?.start?.();
   else if (a === "back") window.__exp?.toTour?.();
@@ -293,6 +357,7 @@ function openSheet() {
   sheet.querySelector(".pane").innerHTML = `
     <h3><span><b>${mode === "walk" ? "Space" : "Synapse"}</b><small>${mode === "walk" ? (fly ? "날아다니는 중" : "걸어서 체험") : `플랫폼 ${platNo}번${m === "walk" || m === "exp" ? " · 동 안" : ""}`}</small></span><button data-a="close">닫기</button></h3>
     <button class="it" data-a="home">처음 화면으로<small>Station · Synapse · Space</small></button>
+    <button class="it" data-a="tut">튜토리얼 다시 보기</button>
     <button class="it" data-a="map">내가 다닌 지도 보기</button>
     ${m === "ride" ? `<button class="it" data-a="plat">플랫폼 바꾸기<small>지금 ${platNo}번</small></button>` : ""}
     ${m === "walk" ? `<button class="it" data-a="fly" aria-pressed="${fly}">날아다니기<i class="sw"></i></button>` : ""}
@@ -313,6 +378,7 @@ sheet.addEventListener("click", (e) => {
   const a = b.dataset.a;
   if (a === "close") closeSheet();
   else if (a === "home") { closeSheet(); setHash(""); show(home); }
+  else if (a === "tut") { closeSheet(); tutAgain(); }
   else if (a === "map") { closeSheet(); if (P.space?.show?.() === false) P.hud?.toast?.("아직 그릴 지도가 없어요 — 조금 더 다녀 보세요", 2600); }
   else if (a === "plat") { closeSheet(); setHash("ride"); showPlat(); }
   else if (a === "fly") { tap("KeyV", "v"); b.setAttribute("aria-pressed", String(!!P.player?.state?.fly)); P.hud?.toast?.(P.player?.state?.fly ? "날아다니기 — 오른쪽 단추로 오르내려요" : "걷기로 돌아왔어요", 2200); ui(); }
@@ -326,8 +392,18 @@ $("#mrot .keep").addEventListener("click", () => document.body.classList.add("ke
 
 // 지금 상황에 맞는 단추 (0.3초마다 + 누른 뒤)
 let lastSig = "";
+const toRide = () => { const P = window.__p; if (P.ride) P.ride.view = 3; P.setMode("ride"); };
+let wasMode = ""; const lookT = { n: 0 };
+function faceOpen() {                                                     // 동에 도착했는데 바로 앞이 벽이면 트인 쪽으로 돌려 세움
+  const P = window.__p, st = P?.player?.state, q = st?.pos; if (!q || !window.__mray || P.mode() !== "walk") return;
+  const D = (a) => Math.min(9, window.__mray(q.x, q.y + 1.5, q.z, -Math.sin(a), 0, -Math.cos(a), 12) ?? 12), y0 = st.yaw; if (D(y0) > 2.6) return;
+  let b = -1e9, by = y0; for (let i = 0; i < 24; i++) { const a = y0 + i / 24 * Math.PI * 2, s = Math.min(D(a), D(a - 0.12), D(a + 0.12)) + 1.4 * Math.cos(a - y0); if (s > b) { b = s; by = a; } } st.yaw = by;
+}
 function ui() {
   const P = window.__p; if (!P) return;
+  if (P.mode?.() === "ride" && P.tour?.state?.phase === "outro") { window.__keepTour = true; P.setMode("tour"); }        // 마지막 = 발표처럼 브릿지 전체가 보이는 자리로 (플랫폼은 차고지로 들어감)
+  else if (document.body.classList.contains("mready") && P.mode?.() === "tour" && P.tour?.state?.phase !== "outro" && !pages.some((p) => p.classList.contains("on"))) toRide();
+  { const mm = P.mode?.(); if (wasMode === "exp" && mm === "walk") for (const t of [400, 1500]) setTimeout(() => { if (!lookT.n) faceOpen(); }, t); if (mm === "exp") lookT.n = 0; wasMode = mm; }
   const m = P.mode?.(), ts = P.tour?.state || {}, fly = m === "walk" && !!P.player?.state?.fly;
   document.body.classList.toggle("m-km", m === "walk" && !!P.dongIn?.isInside?.());   // 동 안 = 키맵 (그 층 평면 + 내 자리 — main.js 미니맵이 그림)
   const B = [];
@@ -342,8 +418,8 @@ function ui() {
       B.push(last ? ["next", "전체 모습 보기", ""] : ["next", ts.stop === 0 ? "출발" : "다음 동", ""]);
       if (sp?.dong && !P.dongInfo?.[sp.dong]?.depot && warmed !== sp.dong && origPrewarm) { warmed = sp.dong; origPrewarm(sp.dong).catch?.(() => null); }   // 그 동 내부 모형을 미리 (브릿지에 내려 걸어 들어갈 때)
     } else if (ts.phase === "travel") B.push(["next", "바로 도착", ""]);
-    else if (ts.phase === "outro") B.push(["restart", "처음부터", "big"]);
-  } else if (m === "exp") B.push(["skip", "건너뛰기", ""]);
+  } else if (m === "tour" && ts.phase === "outro") B.push(["restart", "처음부터", "big"]);
+  else if (m === "exp") B.push(["skip", "건너뛰기", ""]);
   else if (m === "walk") {
     if (window.__exp?.canBack?.()) B.push(["back", "플랫폼으로 돌아가기", "big"]);
     const pr = $("#prompt"), lift = $("#inLift");
@@ -366,7 +442,12 @@ function ui() {
   const stickOn = m === "walk" || inP;
   stick.style.display = stickOn ? "" : "none";
   document.body.classList.toggle("m-stick", stickOn); document.body.classList.toggle("m-fly", fly);
-  document.body.classList.toggle("m-walk", m === "walk"); document.body.classList.toggle("m-tour", m === "ride");
+  document.body.classList.toggle("m-walk", m === "walk"); document.body.classList.toggle("m-tour", m === "ride" || m === "tour");
+  if (!pages.some((p) => p.classList.contains("on")) && !sheet.classList.contains("on") && !matchMedia("(orientation: portrait)").matches) {      // 튜토리얼 (보겠다고 한 사람 · 처음 한 번)
+    if (m === "ride" && ts.phase === "hold" && ts.stop === 0 && inP) tut("ride");
+    else if (m === "ride" && ts.phase === "hold" && ts.stop > 0 && window.__exp?.available?.()) tut("stop");
+    else if (m === "walk" && !P.dongIn?.isInside?.() && !window.__exp?.canBack?.()) tut("walk");
+  }
 }
 
 // ── 시작 ──
@@ -424,10 +505,10 @@ function showA2HS(force) {
     el = document.createElement("div"); el.id = "ma2hs"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "홈 화면에 추가");
     el.addEventListener("click", async (e) => {
       const a = e.target.closest("[data-a]")?.dataset.a;
-      if (e.target === el || a === "later") { el.classList.remove("on"); ssset("m-a2hs-later", 1); return; }
+      if (e.target === el || a === "later") { el.classList.remove("on"); ssset("m-a2hs-later", 1); setTimeout(askTut, 250); return; }
       if (a === "install" && window.__bip) {
         const bp = window.__bip; window.__bip = null;
-        try { await bp.prompt(); const r = await bp.userChoice; if (r?.outcome === "accepted") el.classList.remove("on"); } catch { /* */ }
+        try { await bp.prompt(); const r = await bp.userChoice; if (r?.outcome === "accepted") { el.classList.remove("on"); setTimeout(askTut, 400); } } catch { /* */ }
       } else if (a === "ext") location.href = "kakaotalk://web/openExternal?url=" + encodeURIComponent(location.href);
       else if (a === "chrome") location.href = "intent://" + location.host + location.pathname + location.search + location.hash + "#Intent;scheme=https;package=com.android.chrome;end";
     });
@@ -439,13 +520,14 @@ function showA2HS(force) {
 }
 // 크롬 · 삼성 인터넷의 설치 신호가 늦게 오면 안내를 '홈 화면에 추가' 단추로 바꿈
 window.addEventListener("__bip", () => { if ($("#ma2hs")?.classList.contains("on")) showA2HS(true); });
-window.addEventListener("appinstalled", () => $("#ma2hs")?.classList.remove("on"));
+window.addEventListener("appinstalled", () => { $("#ma2hs")?.classList.remove("on"); setTimeout(askTut, 400); });
 document.addEventListener("click", (e) => { if (e.target.closest("#msheet [data-a=fs]")) { toggleFull(); setTimeout(() => sheet.classList.remove("on"), 50); } }, true);
 if (!standalone()) {
   const hint = document.createElement("button"); hint.className = "a2hs-hint"; hint.textContent = "홈 화면에 추가 (주소창 없이)";
   hint.addEventListener("click", () => showA2HS(true)); home.append(hint);
-  setTimeout(() => showA2HS(false), 900);                                   // QR 로 들어오면 바로 (닫으면 이 탭에서는 다시 안 뜸)
+  setTimeout(() => { showA2HS(false); if (!$("#ma2hs")?.classList.contains("on")) askTut(); }, 900);                                   // QR 로 들어오면 바로 (닫으면 이 탭에서는 다시 안 뜸)
 }
+else setTimeout(askTut, 900);
 // 새 판: 앱을 다시 열거나 돌아올 때마다 확인 → 새 판이 오면 처음 화면이면 바로 새로 고침, 체험 중이면 알림
 (() => {
   const SWC = navigator.serviceWorker; if (!SWC) return;

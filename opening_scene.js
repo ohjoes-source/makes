@@ -263,7 +263,7 @@ class Strand {
 
 // ── 글자 MAKES: 화살표 하나가 한 붓으로 (글자 단위 = 대문자 높이 1, z 는 세계 m) ──
 const HS = 3.0, BASE_Y = 1.6, LW = 0.46, LT = 0.17, A_IDLE = 0.6;
-const WORD_W = 4.4, WX0 = -WORD_W / 2 * HS;
+const WORD_W = 4.22, WX0 = -WORD_W / 2 * HS;
 const LP = (u, v, z = 0) => V(WX0 + u * HS, BASE_Y + v * HS, z);
 function wordStroke() {
   const W = [], R1 = 0.09 * HS, R0 = 0.05 * HS, ZB = 0.12, OB = 0.36, OA = 0.52;
@@ -296,15 +296,18 @@ function wordStroke() {
   uturn(V(1, 0, 0), V(0, 0, -OB));
   add(2.96, 0.5, -OB, false, 0.15); add(2.96, 0.03, -OB, false, 0.12); add(3.06, 0.0, 0.04, false, 0.1); add(3.5, 0, 0.1, true, 0);
   // E → s: 아랫획이 s 의 왼쪽 끝으로 이어져 s 를 따라 위로 (s 끝 = 오른쪽 위, 화살 머리)
-  const sPts = [[3.5, 0, 0.1], [3.62, 0.01, 0.07], [3.74, 0.05, 0.03], [3.86, 0.06, 0], [4.0, 0.01, 0], [4.14, 0, 0], [4.33, 0.08, 0], [4.38, 0.26, 0], [4.3, 0.43, 0], [4.08, 0.52, 0],
-    [3.86, 0.61, 0], [3.8, 0.78, 0], [3.88, 0.94, 0], [4.06, 1.0, 0], [4.25, 0.97, 0], [4.38, 0.83, 0]].map(([u, v, zz]) => LP(u, v, zz));
+  //   (2026-12-16 사용자: MAKE 가 먼저 · s 는 소문자로 조금 뒤에) s = 소문자 높이(대문자의 SX), 화살표는 E 끝에서 한 번 멈췄다가 이어 씀
+  const SX = 0.68, SW = 0.76, low = ([u, v, z], i) => (i < 1 ? [u, v, z] : [3.86 + (u - 3.86) * SW, v * SX, z]);
+  const sPts = [[3.5, 0, 0.1], [3.62, 0, 0.07], [3.74, 0, 0.03], [3.86, 0, 0], [4.0, 0, 0], [4.14, 0, 0], [4.33, 0.08, 0], [4.38, 0.26, 0], [4.3, 0.43, 0], [4.08, 0.52, 0],
+    [3.86, 0.61, 0], [3.8, 0.78, 0], [3.88, 0.94, 0], [4.06, 1.0, 0], [4.26, 1.0, 0], [4.46, 1.0, 0]].map(low).map(([u, v, zz]) => LP(u, v, zz));
   const sm = smooth(sPts, 22); let sS0 = 0;
   const pre = filletTagged(W), sIdx = pre.length;
   sm.slice(1).forEach((p) => pre.push({ p, f: true }));
   // s 의 왼쪽 끝 = (3.86, 0.06) 자리까지의 길이
-  { const target = LP(3.86, 0.06, 0); let best = 1e9, bi = sIdx; for (let i = sIdx; i < pre.length; i++) { const d = pre[i].p.distanceTo(target); if (d < best) { best = d; bi = i; } }
+  const sE = plen(pre.slice(0, sIdx).map((w) => w.p));                     // E 아랫획 끝까지의 길이 = 여기서 멈추면 MAKE
+  { const target = LP(...low([3.86, 0, 0], 1)); let best = 1e9, bi = sIdx; for (let i = sIdx; i < pre.length; i++) { const d = pre[i].p.distanceTo(target); if (d < best) { best = d; bi = i; } }
     sS0 = plen(pre.slice(0, bi + 1).map((w) => w.p)); }
-  return { word: pre, sS0, sEnd: sm[sm.length - 1].clone(), sT: sm[sm.length - 1].clone().sub(sm[sm.length - 4]).normalize() };
+  return { word: pre, sS0, sE, sEnd: sm[sm.length - 1].clone(), sT: sm[sm.length - 1].clone().sub(sm[sm.length - 4]).normalize() };
 }
 
 export async function createOpening(canvas, init, emit) {
@@ -428,10 +431,11 @@ export async function createOpening(canvas, init, emit) {
   resize(W, H, DPR);
 
   // ── 시간표: 기다림(고리) → 트리거 → 쓰기(F_DUR) → 머묾(HOLD) → 천천히 다가가며 흑백 · 브라운관 화면 틀(TV_DUR) → 'cut' (영화가 같은 틀 안에서 겹쳐 떠오름) ──
-  const F_DUR = 6.0, HOLD = 1.1, TV_DUR = 2.6;
+  const F_DUR = 5.4, HOLD = 1.1, TV_DUR = 2.6;
+  const PAUSE = 0.95, S_DUR = 1.35, sMake = wp.sWord0 + ws.sE;            // MAKE 로 읽히는 쉼 → 소문자 s 를 쓰는 초
   const camIdle = (T, amp) => [V(1.0 + Math.sin(T * 0.13) * 2.6 * amp, 4.8 + Math.sin(T * 0.09) * 0.7 * amp, 16.8 + Math.sin(T * 0.07) * 1.2 * amp),
     V(0.2 + Math.sin(T * 0.13) * 0.6 * amp, 3.05 + Math.sin(T * 0.11) * 0.3 * amp, 0)];
-  const HOLD_E = V(1.0, 4.8, 16.8), HOLD_T = V(0.2, 3.05, 0), UP = V(0, 1, 0);
+  const HOLD_E = V(1.0, 4.8, 16.8), HOLD_T = V(0.2, 3.05, 0), MAKE_E = V(-0.5, 4.5, 15.0), MAKE_T = V(-1.05, 3.05, 0), UP = V(0, 1, 0);
   let T = 0, Tt = null, T_FORM = Infinity, Tr = null, formed = false, cut = false, follow = null;
   const idleHT = (o, T) => { const h = o.path.Lp + o.win + ((T * o.v + o.off) % o.path.Lp); return [h - o.win, h]; };
   function update(dt) {
@@ -447,8 +451,8 @@ export async function createOpening(canvas, init, emit) {
     let head;
     if (Tt == null) { const [ta, he] = idleHT(writer, T); head = he; writer.set(ta, he, A_IDLE); }
     else if (Tr == null) { if (!writer.from) { const [ta, he] = idleHT(writer, Tt); writer.from = { ta, he }; }
-      const u = (T - Tt) / F_DUR, a = writer.v * F_DUR; head = writer.from.he + herm(u, a, wp.sWordEnd - writer.from.he);
-      writer.set(writer.from.ta + herm(u, a, writer.tailEnd - writer.from.ta), head, A_IDLE); }
+      const u = (T - Tt) / F_DUR, a = writer.v * F_DUR; head = writer.from.he + herm(Math.min(1, u), a, sMake - writer.from.he) + (wp.sWordEnd - sMake) * ss(0, 1, (T - Tt - F_DUR - PAUSE) / S_DUR);
+      writer.set(writer.from.ta + herm(Math.min(1, u), a, writer.tailEnd - writer.from.ta), head, A_IDLE); }
     else { head = wp.sWordEnd; writer.set(writer.tailEnd, head, A_IDLE); }
     if (Tt != null && !formed && T >= T_FORM) { formed = true; emit("formed"); }
     if (formed && Tr == null && T >= T_FORM + HOLD) Tr = T;
@@ -459,8 +463,9 @@ export async function createOpening(canvas, init, emit) {
       const u = (T - Tt) / F_DUR, hp = wp.at(head);
       if (!follow) follow = camIdle(Tt, 1)[1].clone();
       follow.lerp(hp, 1 - Math.exp(-dt * 2.2));
+      const kS = ss(F_DUR + PAUSE - 0.35, F_DUR + PAUSE + S_DUR + 0.15, T - Tt), hE = MAKE_E.clone().lerp(HOLD_E, kS), hT = MAKE_T.clone().lerp(HOLD_T, kS);   // MAKE 가 가운데 → s 가 붙으며 단어 전체로 물러남
       const k0 = ss(0, 1.3, T - Tt), kE = ss(0.62, 1.0, u), [ie, it] = camIdle(T, 1 - k0);
-      const ft = follow.clone().lerp(HOLD_T, kE), off = V(1.6, 1.9, 8.8).lerp(HOLD_E.clone().sub(HOLD_T), kE);
+      const ft = follow.clone().lerp(hT, kE), off = V(1.6, 1.9, 8.8).lerp(hE.sub(hT), kE);
       tgt = it.lerp(ft, k0); eye = ie.lerp(ft.clone().add(off), k0);
     } else {                                                            // MAKES 그대로 — 아주 천천히 다가가며 흑백 · 잡티 → 둘레가 어두워져 브라운관 화면 틀 → 'cut'
       const d = T - Tr, k = ss(0, 1, d / (TV_DUR + 3));                  // 'cut' 뒤에도 (겹쳐 사라지는 동안) 같은 빠르기로 계속 다가감
@@ -487,7 +492,7 @@ export async function createOpening(canvas, init, emit) {
   raf(frame);
   return {
     resize,
-    go() { if (Tt != null) return; Tt = T; T_FORM = Tt + F_DUR + 0.2; },
+    go() { if (Tt != null) return; Tt = T; T_FORM = Tt + F_DUR + PAUSE + S_DUR + 0.2; },
     stop() { running = false; try { renderer.dispose(); renderer.forceContextLoss?.(); } catch { /* */ } },
     get state() { return { T, Tt, formed, Tr, cut, sWordEnd: wp.sWordEnd, mask: pu.uMask.value }; },
   };

@@ -43,7 +43,7 @@ export const U = {
   uCaustic: { value: 1 },
   uWindK: { value: 1 },             // 나무 · 풀 흔들림 세기 (설정 바람)           // 얕은 바다 바닥 빛 무늬 세기 (설정)             // 밤 (하늘 = 별 · 은하수, 빛 = 달)
   uWet: { value: 0 },
-  uNoVeg0: { value: new THREE.Vector4(0, 0, 1, 0) }, uNoVeg1: { value: new THREE.Vector4(1, 1, -1, -1) }, uNoTerrY: { value: 1e9 }, tNoM: { value: Object.assign(new THREE.DataTexture(new Float32Array([0, 0]), 1, 1, THREE.RGFormat, THREE.FloatType), { needsUpdate: true }) },   /* 실 둘레 그림: R = 얼마나 낮출지 0~1 · G = 그 실 바닥 높이 (interior.js floorMask) */   // (그 건물 안에서 이 높이 위로 솟은 땅은 안 그림 — 단 풀기로 부드러워진 땅이 1층 바닥 위로 올라온 곳)   // 동 내부 체험 중인 건물 자리 (건물 축 원점 x · z · cos · sin / u0 v0 u1 v1) — 그 안에는 풀이 안 남 (interior.js)               // 비에 젖음 (땅 · 건물 · 동이 어둡고 반들거림)
+  uNoVeg0: { value: new THREE.Vector4(0, 0, 1, 0) }, uNoVeg1: { value: new THREE.Vector4(1, 1, -1, -1) }, uNoTerrY: { value: 1e9 }, uLawn: { value: 0 }, tNoM: { value: Object.assign(new THREE.DataTexture(new Float32Array([0, 0]), 1, 1, THREE.RGFormat, THREE.FloatType), { needsUpdate: true }) },   /* 실 둘레 그림: R = 얼마나 낮출지 0~1 · G = 그 실 바닥 높이 (interior.js floorMask) */   // (그 건물 안에서 이 높이 위로 솟은 땅은 안 그림 — 단 풀기로 부드러워진 땅이 1층 바닥 위로 올라온 곳)   // 동 내부 체험 중인 건물 자리 (건물 축 원점 x · z · cos · sin / u0 v0 u1 v1) — 그 안에는 풀이 안 남 (interior.js)               // 비에 젖음 (땅 · 건물 · 동이 어둡고 반들거림)
   // 계단식 그림자 칸 (env.follow 가 매 프레임 채움)
   CSM_cascades: { value: Array.from({ length: CSM_N }, () => new THREE.Vector2()) },
   cameraNear: { value: 0.25 },
@@ -207,7 +207,7 @@ vec3 nightSky( vec3 ro, vec3 dir ) {
   vec3 col = mix( vec3( 0.0035, 0.006, 0.014 ), vec3( 0.0006, 0.0011, 0.0035 ), pow( up, 0.45 ) );
   vec3 g = dir * 420.0; vec3 ci = floor( g ); vec3 f = fract( g ) - 0.5;
   float h = h31( ci ), st = 0.0;
-  if ( h > 0.9965 ) { float b = ( h - 0.9965 ) / 0.0035; st = pow( b, 3.0 ) * smoothstep( 0.5, 0.05, length( f ) ) * ( 0.7 + 0.3 * sin( uTime * ( 2.0 + h * 9.0 ) + h * 40.0 ) ); }
+  if ( h > 0.9965 ) { float b = ( h - 0.9965 ) / 0.0035; st = 2.8 * pow( b, 2.0 ) * smoothstep( 0.5, 0.05, length( f ) ) * ( 0.7 + 0.3 * sin( uTime * ( 2.0 + h * 9.0 ) + h * 40.0 ) ); }
   vec3 tint = mix( vec3( 1.0, 0.85, 0.7 ), vec3( 0.75, 0.85, 1.0 ), fract( h * 77.0 ) );
   vec3 mwN = normalize( vec3( 0.35, 0.45, -0.82 ) );
   float band = exp( -pow( dot( dir, mwN ) * 5.5, 2.0 ) );
@@ -215,7 +215,7 @@ vec3 nightSky( vec3 ro, vec3 dir ) {
   col += vec3( 0.006, 0.0065, 0.009 ) * mw * smoothstep( 0.0, 0.25, up );
   col += tint * st * 0.9 * smoothstep( 0.0, 0.12, up ) * ( 1.0 + mw * 2.0 );
   float md = dot( dir, uSunDir );
-  col += vec3( 0.75, 0.78, 0.85 ) * ( smoothstep( 0.99965, 0.9998, md ) * 3.0 + pow( max( md, 0.0 ), 64.0 ) * 0.03 );
+  col += vec3( 0.75, 0.78, 0.85 ) * ( smoothstep( 0.99965, 0.9998, md ) * 3.0 + pow( max( md, 0.0 ), 110.0 ) * 0.02 );
   if ( dir.y > 0.003 ) { float t = ( 1600.0 - ro.y ) / dir.y; float c = cloudAt( ro.xz + dir.xz * t ); col = mix( col, vec3( 0.012, 0.014, 0.02 ) + vec3( 0.03, 0.033, 0.04 ) * pow( max( md, 0.0 ), 6.0 ), c * smoothstep( 0.0, 0.12, dir.y ) * 0.85 ); }
   return col;
 }
@@ -348,7 +348,7 @@ export function createEnv(renderer, scene, camera = null) {
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMat);
   // 하늘은 불투명 물체를 다 그린 뒤에 (깊이 = 끝) — 땅 · 건물에 가린 화소는 구름 계산을 건너뜀 (유리 · 바다는 투명이라 그 뒤에 그려짐). 예전 −1000 = 맨 먼저.
   sky.scale.setScalar(9000); sky.frustumCulled = false; sky.renderOrder = 1e7; sky.name = "하늘";
-  const cloudWind = (t) => SU.uCloudOff.value.set(t * 7.0, t * 2.4);                      // 바람 따라 흐름 (m — 시속 27km 쯤)
+  const cloudWind = (t) => SU.uCloudOff.value.set(t * 7.0 + (state.cloudBase?.x || 0), t * 2.4 + (state.cloudBase?.y || 0));                      // 바람 따라 흐름 (m — 시속 27km 쯤)
   sky.onBeforeRender = (r, s, cam) => { sky.position.copy(cam.position); SU.uOrigin.value.copy(cam.position); cloudWind(U.uTime.value);
     SU.uCloudQ.value = state.clouds === false ? 0 : (cam === camera || !camera ? (state.cloudRes ?? 1) : 0.5) * (U.uNight.value > 0.999 ? 0 : 1); };   // state.cloudRes = 화소가 많으면 걸음 수를 줄임 (main resize)   // 물 반사 카메라는 걸음 절반 · 밤은 별하늘이 덮음
   scene.add(sky);

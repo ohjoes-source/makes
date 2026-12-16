@@ -160,6 +160,11 @@ body.st-on .hud { opacity: 0 !important; }
 @keyframes st-skin { to { opacity: 1; transform: none; } }
 #story .st-card.full { align-items: center; }
 #story .st-card.live .st-text { max-width: 46vw; }
+/* 둥지 스케치 → 실제 장면: 색이 들면 아래 종이 띠가 걷히고 글자는 흰색으로 (2026-12-16) */
+#story.live::after { transition: opacity 1.8s ease 1.3s; }
+#story.live.tint::after { opacity: 0; }
+#story .st-kicker, #story .st-kicker * { transition: color .9s ease 1.9s, text-shadow .9s ease 1.9s; }
+#story.tint .st-kicker, #story.tint .st-kicker * { color: #fff !important; text-shadow: 0 1px 14px rgba(0,0,0,.45); }
 #story .st-page { left: 5vw; right: auto; top: 4.2vh; letter-spacing: 0; }
 #story .st-rail { display: flex; gap: 2.1em; font-size: clamp(11px, .82vw, 14px); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: rgba(60, 50, 40, .38); }
 #story .st-rail span { position: relative; padding-bottom: .7em; transition: color .5s ease; }
@@ -214,26 +219,26 @@ function inkText(el, html, t0 = 0, step = 0.045) {
 }
 const plain = (h) => (h || "").replace(/<[^>]+>/g, "");
 
-export function createStory({ data, base, hooks }) {
-  const st = document.createElement("style"); st.textContent = CSS; document.head.append(st);
+export function createStory({ data, base, hooks, deck = false }) {   // deck = 단축키로 여는 설명 자료 묶음 (끝나면 닫힘 — 둥지로 가지 않음)
+  if (!document.getElementById("st-css")) { const st = document.createElement("style"); st.id = "st-css"; st.textContent = CSS; document.head.append(st); }
   const root = document.createElement("div"); root.id = "story"; root.style.setProperty("--paper", PAPER); document.body.append(root);
   document.body.classList.add("st-on");                                      // 이야기 동안 FPS · 고르기 등 화면 글은 숨김
   const foot = document.createElement("div"); foot.className = "st-foot";
-  foot.innerHTML = `<span class="st-load"></span><span><button type="button" data-a="prev"><kbd>←</kbd> 이전</button> <button type="button" data-a="next"><kbd>Space</kbd> 다음</button> <button type="button" data-a="skip"><kbd>Esc</kbd> 건너뛰기</button></span>`;
+  foot.innerHTML = `<span class="st-load"></span><span><button type="button" data-a="prev"><kbd>←</kbd> 이전</button> <button type="button" data-a="next"><kbd>Space</kbd> 다음</button> <button type="button" data-a="skip"><kbd>Esc</kbd> ${deck ? "닫기" : "건너뛰기"}</button></span>`;
   foot.addEventListener("click", (e) => { const a = e.target.closest?.("[data-a]")?.dataset.a; if (!a) return; e.stopPropagation(); if (a === "prev") prev(); else if (a === "next") next(); else skip(); });
   const bar = document.createElement("div"); bar.className = "st-bar";
   const page = document.createElement("div"); page.className = "st-page";
   root.append(foot, bar, page);
   const loadEl = foot.querySelector(".st-load");
   // 흑백 기록 영화 도입부 (발표.json story.film — film.js): 켜져 있으면 세계관을 영화가 설명하고, 같은 내용의 그림 카드(kind image)는 건너뜀
-  const film = data?.film && data.film.on !== false && (data.film.shots || []).length ? data.film : null;
+  const film = !deck && data?.film && data.film.on !== false && (data.film.shots || []).length ? data.film : null;
   const cards = (data?.cards || []).filter((c) => c && !c.off && !(film && (c.kind || "image") === "image" && !c.keep));
   const url = (p) => (p ? base + p.split("/").map(encodeURIComponent).join("/") : "");
   // 그림 미리 받기
   for (const c of cards) { for (const p of [c.img, c.fallback, ...(c.items || []).map((x) => x.img)]) if (p) { const im = new Image(); im.src = url(p); } }
   if (data?.start?.sketch) { const im = new Image(); im.src = url(data.start.sketch); }
 
-  const S = { i: -1, el: null, timer: 0, until: 0, active: true, ready: false, live: false, ending: false, waitEnd: null };
+  const S = { i: -1, el: null, timer: 0, until: 0, active: true, ready: deck, live: false, ending: false, waitEnd: null };
   let loadFrac = 0, loadMsg = "";
   function setLoad(frac, msg) {
     if (frac != null) loadFrac = frac; if (msg) loadMsg = msg;
@@ -494,7 +499,7 @@ export function createStory({ data, base, hooks }) {
     if (k < 0) k = 0; S.step = 1;
     clearTimer(); clearBeats();
     if (S.live) { hooks.unlive?.(); S.live = false; root.classList.remove("live", "sys"); }
-    if (k >= cards.length) { ending(); return; }
+    if (k >= cards.length) { if (deck) close(); else ending(); return; }
     S.i = k;
     let c = cards[k];
     if (c.kind === "live") {
@@ -523,14 +528,17 @@ export function createStory({ data, base, hooks }) {
   function prev() { if (S.active && !S.ending && S.i > 0) go(S.i - 1); }
 
   // ── 끝: 제목 → (세계가 다 지어지면) B동 스케치 → 실제 장면으로 물듦 ──
-  async function ending() {
+  //   fast = 영화가 끝나고 바로 둥지로 (2026-12-14 사용자) — 세계가 다 지어졌으면 제목 장 없이 곧장, 아직이면 제목 장을 띄워 두고 기다림
+  async function ending(fast = false) {
     if (S.ending) return; S.ending = true; clearTimer();
     if (S.live) { hooks.unlive?.(); S.live = false; root.classList.remove("live", "sys"); }
-    hideMap();
-    const el = document.createElement("div"); el.className = "st-card full";
-    el.innerHTML = `<div class="st-title"><h1>${data?.title || "Make<em>s</em>"}</h1><h2>${data?.subtitle || ""}</h2></div>`;
-    show(el); page.textContent = "";
-    await new Promise((r) => setTimeout(r, 2200));
+    hideMap(); page.textContent = "";
+    if (!fast || !S.ready) {
+      const el = document.createElement("div"); el.className = "st-card full";
+      el.innerHTML = `<div class="st-title"><h1>${data?.title || "Make<em>s</em>"}</h1><h2>${data?.subtitle || ""}</h2></div>`;
+      show(el);
+      await new Promise((r) => setTimeout(r, fast ? 400 : 2200));
+    }
     if (!S.ready) { setLoad(); await new Promise((r) => { S.waitEnd = r; }); }
     const sp = data?.start || {};
     const sk = document.createElement("div"); sk.className = "st-start";
@@ -540,17 +548,19 @@ export function createStory({ data, base, hooks }) {
     show(sk); root.querySelector(".st-foot").style.opacity = "0";
     inkText(sk.querySelector(".st-kicker div"), sp.name || "", 0.6, 0.12);
     inkText(sk.querySelector(".st-kicker p"), sp.line || "", 1.1, 0.04);
-    await new Promise((r) => setTimeout(r, 3600));
-    if (ok !== false) await hooks.colorIn?.(3600);                         // 목탄 → 색 (잉크가 번지듯)
-    root.classList.add("gone");
-    await new Promise((r) => setTimeout(r, 1300));
-    finish();
+    await new Promise((r) => setTimeout(r, 3500));                         // 연필 선으로 그려짐 (3초) → 잠깐 머묾
+    root.classList.add("tint");
+    if (ok !== false) await hooks.colorIn?.(4800);                         // 물감이 번지며 실제 장면으로
+    root.classList.add("gone"); S.active = false; clearTimer(); window.removeEventListener("keydown", onKey, true); document.body.classList.remove("st-on");
+    hooks.done?.();                                                        // 글이 사라지는 동안 이미 움직이기 시작 (실사 → 사진 겹침 약 2초 — 2026-12-16 사용자)
+    setTimeout(() => root.remove(), 1400);
   }
   function finish() {
     S.active = false; clearTimer(); root.remove(); window.removeEventListener("keydown", onKey, true); document.body.classList.remove("st-on");
     hooks.done?.();
   }
-  function skip() { if (!S.active) return; if (!S.ending) ending(); }
+  function skip() { if (!S.active) return; if (deck) { close(); return; } if (!S.ending) ending(); }
+  function close() { if (S.ending) return; S.ending = true; clearTimer(); clearBeats(); root.classList.add("gone"); setTimeout(() => { hideMap(); finish(); }, 700); }
   function onKey(e) {
     if (!S.active) return;
     const k = e.key;
@@ -562,13 +572,15 @@ export function createStory({ data, base, hooks }) {
   }
   window.addEventListener("keydown", onKey, true);
   root.addEventListener("click", () => next());
+  // 영화가 끝난 뒤: story.after_film = "start" 면 설명 카드 없이 바로 둥지 (카드는 투어 중 단축키 Y · O · J — main.js), 아니면 예전처럼 카드부터
+  const afterFilm = () => { if (data?.after_film === "start") { S.film = false; ending(true); } else go(0); };
   if (film) {
     S.film = true; root.style.visibility = "hidden";
     playFilm({ film, url, ready: () => S.ready, loadText: () => (loadFrac < 1 ? loadMsg : ""),
       onLive: (on) => { root.classList.toggle("live", on); hooks.film?.(on); },
-      onClosing: () => { if (S.filmShown) return; S.filmShown = true; root.style.visibility = ""; if (S.active) go(0); } })
-      .then(() => { S.film = false; root.style.visibility = ""; if (S.active && !S.filmShown) go(0); });
-  } else splash();
+      onClosing: () => { if (S.filmShown) return; S.filmShown = true; root.style.visibility = ""; if (S.active) afterFilm(); } })
+      .then(() => { S.film = false; root.style.visibility = ""; if (S.active && !S.filmShown) afterFilm(); });
+  } else if (deck) go(0); else splash();
   setLoad(0, "");
   return {
     get active() { return S.active; },

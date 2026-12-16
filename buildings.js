@@ -98,6 +98,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
           let up = need - lift; if (up > 0.15 && under) { let u = 1000; for (const q of bot) u = Math.min(u, under(q[0], q[2])); u = Math.min(u, under((bot[0][0] + bot[2][0]) / 2, (bot[0][2] + bot[2][2]) / 2)); if (u < y1 + up + 1.2) up = 0; }
           if (up > 0.15) { y1 += up; Hgt += up; lift += up; } 
           if (lift < 0.15) lift = 0; else { y0 += lift; Hgt -= lift; nLift++; } }
+        const nF = paint ? paint((bot[0][0] + bot[2][0]) / 2, (bot[0][2] + bot[2][2]) / 2)?.floors : 0; if (nF) { y1 = Math.min(y1, y0 + 3.2 * nF); Hgt = y1 - y0; }   // 층 수를 정해 둔 공간 (발표.json realsite.paint[].floors — 2026-12-15 사용자: E동 골목 회색 3층 건물을 1층으로)
         const corners = bot.map((q) => V(q[0], y0, q[2]));
         const L = [0, 1, 2, 3].map((i) => corners[i].distanceTo(corners[(i + 1) % 4]));
         // 옆 건물에 막힌 벽 = 창 없음 (2026-12-03 사용자 · 로드뷰: 붙어 선 건물의 옆벽은 맨벽 — 창은 길 · 마당 쪽에만): 벽 바깥 0.8 · 1.8m 에 다른 건물이 2.2m 넘게 서 있으면
@@ -248,9 +249,10 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
         const ctr = u0.clone().addScaledVector(U, la / 2).addScaledVector(Vv, lb / 2); ctr.y = top;
         const oc = roofAt ? roofAt(ctr.x, ctr.z) : null;                     // 위성사진의 실제 지붕 색 (있으면)
         if (oc) nOrtho++;
-        const P = (su, sv, y) => V(ctr.x + U.x * su + Vv.x * sv, y, ctr.z + U.z * su + Vv.z * sv);
+        // 지붕 자리 = 벽의 실제 네 모서리 위 (2026-12-15 사용자: 파란 슬레이트 지붕이 건물보다 튀어나옴 — 예전엔 긴 변 · 옆 변 길이로 만든 평행사변형이라 비뚤어진 땅에서 한쪽 끝이 벽 밖으로 나갔음)
+        const w1 = corners[(longI + 3) % 4], P = (su, sv, y) => { const p = su / la + 0.5, q = sv / lb + 0.5, A = (1 - p) * (1 - q), B = p * (1 - q), C = p * q, D = (1 - p) * q; return V(A * u0.x + B * u1.x + C * v1.x + D * w1.x, y, A * u0.z + B * u1.z + C * v1.z + D * w1.z); };
         if (roofType === "gable" || roofType === "hip") {
-          const o = 0.35, th = THREE.MathUtils.degToRad(19 + R() * 9), a = la / 2 + o, b = lb / 2 + o, rise = (lb / 2) * Math.tan(th), ey = top - o * Math.tan(th);
+          const o = 0.35, th = THREE.MathUtils.degToRad(19 + R() * 9), a = la / 2 + (roofType === "gable" ? 0.16 : o), b = lb / 2 + o, rise = (lb / 2) * Math.tan(th), ey = top - o * Math.tan(th);
           const ridgeA = roofType === "hip" ? Math.max(0.3, la / 2 - lb / 2) : a;
           const rinfo = [2, 4, 1, seed % 997], rex = [fh, -1], rc = roofPick(oc, roofC);
           // 두 긴 경사면 (+v, −v)
@@ -615,7 +617,7 @@ export function houseDetails(det) {
   }
   let last = -1;
   grp.userData.instances = n;
-  grp.userData.update = (cam, t) => { if (t - last < 0.5) return; last = t; for (const g of list) { const c = g.userData.c, d = Math.hypot(c.x - cam.position.x, c.z - cam.position.z); g.visible = d < 340;
+  grp.userData.update = (cam, t) => { if (t - last < 0.5) return; last = t; for (const g of list) { const c = g.userData.c, d = Math.hypot(c.x - cam.position.x, c.z - cam.position.z); g.visible = d < (window.__mR ? window.__mR(230) : 340);
       const sh = d < 175; if (g.userData.sh !== sh) { g.userData.sh = sh; for (const im of g.children) im.castShadow = sh; } } };   // 그림자는 가까운 구역만 (가까운 그림자 칸 26 ~ 60m + 구역 반지름 — 멀리 있는 구역까지 한 장에 100번 넘게 그림자 판에 그렸음)
   return grp;
 }

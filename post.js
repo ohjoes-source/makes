@@ -10,6 +10,7 @@ let N8AOPass = null;
 try { ({ N8AOPass } = await import("./vendor/n8ao/N8AO.js")); } catch (e) { console.warn("[발표] N8AO 를 못 불러와 예전 그늘(SAO)로", e); }
 
 export function createPost(renderer) {
+  let upM = null;
   const fsScene = new THREE.Scene(), fsCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); quad.frustumCulled = false; fsScene.add(quad);
   const draw = (mat, target) => { quad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); };
@@ -314,7 +315,7 @@ export function createPost(renderer) {
       uVignette: { value: opts.vignette }, uGrain: { value: opts.grain }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uSat: { value: 1 }, uCon: { value: 1 }, uTone: { value: 1 }, uLook: { value: 1 }, uHal: { value: 0.6 }, uSplit: { value: 0.5 }, uWet: { value: 0 }, uMist: { value: 0 }, uMistCol: { value: new THREE.Color() }, uMistW: { value: new THREE.Vector2() }, uSharp: { value: 0 }, uSSR: { value: 0 }, uVPm: { value: new THREE.Matrix4() }, uFlash: { value: 0 }, uCloudK: { value: 0 }, uCloudSun: { value: new THREE.Vector3(0, 1, 0) }, uCloudW: { value: new THREE.Vector2() }, uCamPos: { value: new THREE.Vector3() },
       tAO: { value: aoA.texture }, uAO: { value: opts.ao }, tDepth: { value: null }, tRays: { value: grA.texture }, uRays: { value: 0 }, uFlare: { value: 0 },
       uSun: { value: new THREE.Vector2(0.5, 0.5) }, uSunCol: { value: new THREE.Color(1, 0.8, 0.6) }, uNF: { value: new THREE.Vector2(1, 1000) },
-      uSketch: { value: 0 }, uSketchT: { value: 0 }, uUnder: { value: 0 }, uUWAbs: { value: opts.uwAbs }, uUWCol: { value: opts.uwCol }, uInvVP: { value: new THREE.Matrix4() }, uSeaY: { value: -2.25 }, uDrops: { value: 0 }, uBW: { value: 0 }, uToon: { value: 0 }, uCutHaze: { value: new THREE.Vector4(0, 0, 2, 16) }, uCutDir: { value: new THREE.Vector3(0, 0, -1) }, uCutHazeCol: { value: new THREE.Color(0.7, 0.75, 0.8) } },
+      uSketch: { value: 0 }, uDraw: { value: 1 }, uGhost: { value: 1 }, uWarm: { value: 0 }, uNearB: { value: 0 }, uCons: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, uSketchT: { value: 0 }, uUnder: { value: 0 }, uUWAbs: { value: opts.uwAbs }, uUWCol: { value: opts.uwCol }, uInvVP: { value: new THREE.Matrix4() }, uSeaY: { value: -2.25 }, uDrops: { value: 0 }, uBW: { value: 0 }, uToon: { value: 0 }, uCutHaze: { value: new THREE.Vector4(0, 0, 2, 16) }, uCutDir: { value: new THREE.Vector3(0, 0, -1) }, uCutHazeCol: { value: new THREE.Color(0.7, 0.75, 0.8) } },
     vertexShader: VS, depthTest: false, depthWrite: false,
     fragmentShader: /* glsl */`varying vec2 vUv; uniform sampler2D tScene, tBloom, tAO, tDepth, tRays;
       uniform sampler2D tAE, tAERef; uniform float uAE, uAEMax, uAEPow, uAEMin, uAEOut; uniform sampler2D tAWB; uniform float uAWB;
@@ -345,6 +346,27 @@ export function createPost(renderer) {
       float lum( vec3 c ) { return dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); }
       float ldep( vec2 uv ) { float d = texture2D( tDepth, uv ).x; return log( uNF.x * uNF.y / ( uNF.y - d * ( uNF.y - uNF.x ) ) ); }
       float hatch( float u, float period, float width ) { float f = abs( fract( u / period ) - 0.5 ) * period; return 1.0 - smoothstep( width * 0.5, width * 0.5 + 0.9, f ); }
+      // 스케치용: 1/z (평면 위에서 화면에 선형 → 비스듬한 벽에서도 면 안에는 선이 안 생기고 모서리 · 외곽에만)
+      uniform float uDraw, uGhost, uNearB, uWarm; uniform vec4 uCons[ 6 ];
+      vec3 grade( vec2 uv );
+      float iz( vec2 uv ) { float d = texture2D( tDepth, uv ).x; return ( uNF.y - d * ( uNF.y - uNF.x ) ) / ( uNF.x * uNF.y ); }
+      float sline( vec2 uv, float seed, float amp, float w ) {
+        float ss = uRes.y / 1080.0; vec2 p = gl_FragCoord.xy / ss;
+        vec2 o = ( vec2( fbm( p * 0.013 + seed ), fbm( p * 0.013 + seed + 31.7 ) ) - 0.5 ) * amp * ss / uRes; uv += o; vec2 ts = vec2( textureSize( tDepth, 0 ) ); uv = ( floor( uv * ts ) + 0.5 ) / ts; vec2 e = max( vec2( 1.0 ), floor( w * ts / uRes + 0.5 ) ) / ts;      // (깊이 칸 가운데에 맞춤 — 어긋나면 비스듬한 길바닥이 온통 선으로 읽혔음)
+       
+        float c0 = iz( uv ), a = iz( uv + vec2( e.x, 0.0 ) ), b = iz( uv - vec2( e.x, 0.0 ) ), c1 = iz( uv + vec2( 0.0, e.y ) ), d = iz( uv - vec2( 0.0, e.y ) );
+        float r = ( abs( a + b - 2.0 * c0 ) + abs( c1 + d - 2.0 * c0 ) ) / max( c0, 1e-5 );
+        float l0 = lum( grade( uv ) ), la = lum( grade( uv + vec2( e.x * 1.4, 0.0 ) ) ), lb = lum( grade( uv + vec2( 0.0, e.y * 1.4 ) ) );
+        float far = 1.0 - 0.55 * smoothstep( 60.0, 400.0, 1.0 / max( c0, 1e-5 ) );
+        return clamp( smoothstep( 0.02, 0.09, r ) + 0.55 * smoothstep( 0.0026, 0.006, r ) + 0.5 * smoothstep( 0.09, 0.24, abs( l0 - la ) + abs( l0 - lb ) ), 0.0, 1.0 ) * far; }
+      // 손으로 그은 빗금: 줄마다 시작 · 길이 · 힘이 다르고 조금 휨
+      float strokes( vec2 p, float ang, float per, float len, float seed ) {
+        float ca = cos( ang ), sa = sin( ang ); vec2 q = vec2( ca * p.x + sa * p.y, -sa * p.x + ca * p.y );
+        q.y += ( fbm( q * 0.009 + seed * 3.1 ) - 0.5 ) * 9.0; float row = floor( q.y / per ), hr = hash( vec2( row, seed ) );
+        float al = q.x / ( len * ( 0.7 + 0.7 * hr ) ) + hr * 17.0, cell = floor( al ), u = fract( al ), hc = hash( vec2( cell, row + seed * 7.0 ) );
+        float y = ( fract( q.y / per ) - 0.5 - ( hc - 0.5 ) * 0.45 - ( u - 0.5 ) * ( hc - 0.5 ) * 0.5 ) * per;
+        float w = per * ( 0.085 + 0.07 * hc ), tp = smoothstep( 0.0, 0.1, u ) * ( 1.0 - smoothstep( 0.6 + 0.3 * hc, 0.97, u ) );
+        return ( 1.0 - smoothstep( w * 0.5, w * 0.5 + 0.8, abs( y ) ) ) * tp * ( 0.55 + 0.45 * hc ); }
       vec3 grade( vec2 uv ) {                                         // 빛줄기 · 번짐 없이 톤만 (스케치 경계선용)
         vec3 c = texture2D( tScene, uv ).rgb * uExposure; return tonemap( c ); }
       // 물 밖으로 나온 뒤 렌즈의 물방울 (tidewater LensDroplets 생각): 칸마다 방울 하나 — 볼록 렌즈처럼 뒤집어 비추고 천천히 흘러내림
@@ -366,6 +388,11 @@ export function createPost(renderer) {
         vec2 asp = vec2( uRes.x / uRes.y, 1.0 );
         float rim; vec2 duv = vUv + drops( vUv, rim );
         vec3 c = texture2D( tScene, duv ).rgb;
+        if ( uNearB > 0.001 ) {                                        // 앞 흐림: 렌즈처럼 카메라 바로 앞(풀)만 부드럽게 — 초점은 건물 (시작 장면)
+          float co = uNearB * clamp( iz( duv ) * 8.0 - 0.8, 0.0, 1.6 ) * uRes.y / 1080.0;
+          if ( co > 0.6 ) { vec3 ac = c; float wt = 1.0, rr = hash( gl_FragCoord.xy ) * 6.283;
+            for ( int i = 1; i <= 22; i++ ) { float a = float( i ) * 2.39996 + rr, r = sqrt( float( i ) / 22.0 ) * co; vec2 q = duv + vec2( cos( a ), sin( a ) ) * r / uRes; float w = smoothstep( 0.0, 1.0, uNearB * clamp( iz( q ) * 8.0 - 0.8, 0.0, 1.6 ) * uRes.y / 1080.0 - r + 1.0 ) + 0.03; ac += min( texture2D( tScene, q ).rgb, vec3( 8.0 ) ) * w; wt += w; }
+            c = ac / wt; } }
         if ( uSharp > 0.001 ) {                                         // 선명도: 밝기만 (이웃 넷 평균과의 차를 되돌려 줌 — 색은 그대로 · 넘치지 않게 묶음)
           vec2 sp = 1.0 / uRes;
           vec3 nb = texture2D( tScene, duv + vec2( sp.x, 0.0 ) ).rgb + texture2D( tScene, duv - vec2( sp.x, 0.0 ) ).rgb + texture2D( tScene, duv + vec2( 0.0, sp.y ) ).rgb + texture2D( tScene, duv - vec2( 0.0, sp.y ) ).rgb;
@@ -464,12 +491,13 @@ export function createPost(renderer) {
           if ( vis > 0.0 && uFlare > 0.0 ) {
             vec2 ax = vec2( 0.5 ) - uSun; vec3 fl = vec3( 0.0 );
             vec2 q = ( vUv - uSun ) * asp; float r = length( q );
+            c *= mix( vec3( 1.0 ), vec3( 1.10, 1.0, 0.83 ), uWarm * exp( -r * 1.5 ) );                // 해 둘레로 갈수록 따뜻한 공기 (시작 장면)
             fl += uSunCol * 0.9 * exp( -r * 9.0 ) * ( 0.6 + 0.4 * pow( abs( cos( atan( q.y, q.x ) * 3.0 ) ), 24.0 ) );   // 해 둘레 번짐 + 살짝 별 모양
             float k[5]; k[0] = 0.42; k[1] = 0.72; k[2] = 1.08; k[3] = 1.42; k[4] = 1.9;
             float sz[5]; sz[0] = 0.035; sz[1] = 0.022; sz[2] = 0.07; sz[3] = 0.03; sz[4] = 0.11;
             vec3 tint[5]; tint[0] = vec3( 1.0, 0.55, 0.3 ); tint[1] = vec3( 0.4, 0.8, 1.0 ); tint[2] = vec3( 0.6, 1.0, 0.6 ); tint[3] = vec3( 1.0, 0.8, 0.4 ); tint[4] = vec3( 0.5, 0.6, 1.0 );
             for ( int i = 0; i < 5; i++ ) { float d = length( ( vUv - ( uSun + ax * 2.0 * k[i] ) ) * asp );
-              fl += tint[i] * 0.16 * smoothstep( sz[i], sz[i] * 0.55, d ) * ( 0.5 + 0.5 * smoothstep( sz[i] * 0.3, sz[i], d ) ); }
+              fl += uGhost * tint[i] * 0.16 * smoothstep( sz[i], sz[i] * 0.55, d ) * ( 0.5 + 0.5 * smoothstep( sz[i] * 0.3, sz[i], d ) ); }
             float hr = length( ( vUv - 0.5 ) * asp - ( -ax * asp * 0.0 ) );
             fl += vec3( 0.55, 0.7, 1.0 ) * 0.05 * exp( -pow( ( length( ( vUv - uSun ) * asp ) - 0.42 ) * 22.0, 2.0 ) );     // 둥근 무리(halo)
             c += fl * vis * uFlare;
@@ -485,53 +513,8 @@ export function createPost(renderer) {
         // 나눠 물들이기 (split toning): 밝은 곳은 살짝 따뜻하게 · 그늘은 살짝 푸르게 — 사진 · 영화 같은 결 (lumen 의 복숭아빛 밝은 면)
         { float L2 = lum( c ), hi = smoothstep( 0.45, 0.95, L2 ), lo = 1.0 - smoothstep( 0.02, 0.32, L2 );
           c *= mix( vec3( 1.0 ), vec3( 1.035, 1.0, 0.95 ), hi * uSplit ) * mix( vec3( 1.0 ), vec3( 0.95, 0.985, 1.05 ), lo * uSplit ); }
-        // ── 목탄 스케치 (스토리 카드 · 시작 장면) ──
-        if ( uSketch > 0.001 ) {
-          vec2 px = 1.5 / uRes, fp = gl_FragCoord.xy;
-          float d0 = ldep( vUv );
-          float dl = ldep( vUv - vec2( px.x, 0 ) ), dr = ldep( vUv + vec2( px.x, 0 ) ), dd = ldep( vUv - vec2( 0, px.y ) ), du = ldep( vUv + vec2( 0, px.y ) );
-          float ed = abs( dl + dr - 2.0 * d0 ) + abs( dd + du - 2.0 * d0 ) + 0.35 * ( abs( dr - dl ) + abs( du - dd ) );
-          float ll = lum( grade( vUv - vec2( px.x, 0 ) ) ), lr = lum( grade( vUv + vec2( px.x, 0 ) ) ), ld = lum( grade( vUv - vec2( 0, px.y ) ) ), lu = lum( grade( vUv + vec2( 0, px.y ) ) );
-          float el = length( vec2( lr - ll, lu - ld ) );
-          bool sky = texture2D( tDepth, vUv ).x >= 0.99999;
-          float boil = floor( uSketchT * 8.0 );                         // 선이 초당 8번 '다시 그려짐' (손그림처럼)
-          vec2 jit = vec2( hash( vec2( boil, 1.3 ) ), hash( vec2( boil, 7.9 ) ) ) * 40.0;
-          float wob = ( fbm( ( fp + jit ) * 0.012 ) - 0.5 ) * 9.0;
-          float e = sky ? 0.0 : clamp( smoothstep( 0.05, 0.22, ed ) + smoothstep( 0.08, 0.3, el ) * 0.7, 0.0, 1.0 );
-          e *= 0.55 + 0.45 * fbm( ( fp + jit ) * 0.3 );                  // 목탄 끊김
-          float L = sky ? mix( 0.9, l, 0.35 ) : l;
-          float h1 = smoothstep( 0.5, 0.24, L ) * hatch( fp.x + fp.y + wob, 6.0, 1.1 );
-          float h2 = smoothstep( 0.32, 0.1, L ) * hatch( fp.x - fp.y + wob * 0.7, 5.0, 1.0 );
-          float h3 = smoothstep( 0.16, 0.02, L ) * hatch( fp.x * 0.35 + fp.y + wob, 4.0, 1.2 );
-          float grain = fbm( ( fp + jit ) * 0.45 );
-          float ink = max( e, max( h1, max( h2 * 0.9, h3 * 0.85 ) ) * ( 0.45 + 0.55 * grain ) );
-          float smudge = ( 1.0 - L ) * 0.28 * fbm( fp * 0.006 + 3.0 );
-          vec3 paper = vec3( 0.945, 0.945, 0.94 ) * ( 0.965 + 0.05 * fbm( fp * 0.6 ) );
-          vec3 sk = paper * ( 1.0 - clamp( ink * 0.88 + smudge, 0.0, 0.94 ) );
-          float red = clamp( ( c.r - max( c.g, c.b ) ) * 3.2 - 0.25, 0.0, 1.0 );
-          sk = mix( sk, vec3( 0.74, 0.12, 0.15 ) * ( 0.75 + 0.25 * grain ), red * 0.8 * ( 1.0 - e * 0.4 ) );
-          float n = fbm( vUv * asp * 2.6 + 4.2 ) * 0.8 + length( ( vUv - 0.5 ) * asp ) * 0.35;   // 잉크가 번지듯 드러나는 순서
-          float m = smoothstep( n - 0.1, n + 0.1, uSketch * 1.3 - 0.12 );
-          c = mix( c, sk, m );
-        }
-        // ── 애니메이션 화풍 (이야기의 설명 영상): 밝기를 몇 단으로 끊은 평면 색 + 깨끗한 잉크 윤곽선 + 조금 진한 채도 ──
-        if ( uToon > 0.001 ) {
-          vec2 px = 1.25 / uRes;
-          float d0 = ldep( vUv ), dl = ldep( vUv - vec2( px.x, 0 ) ), dr = ldep( vUv + vec2( px.x, 0 ) ), dd = ldep( vUv - vec2( 0, px.y ) ), du = ldep( vUv + vec2( 0, px.y ) );
-          float ed = abs( dl + dr - 2.0 * d0 ) + abs( dd + du - 2.0 * d0 ) + 0.3 * ( abs( dr - dl ) + abs( du - dd ) );
-          float ll = lum( grade( vUv - vec2( px.x, 0 ) ) ), lr = lum( grade( vUv + vec2( px.x, 0 ) ) ), ld = lum( grade( vUv - vec2( 0, px.y ) ) ), lu = lum( grade( vUv + vec2( 0, px.y ) ) );
-          float el = length( vec2( lr - ll, lu - ld ) );
-          bool sky = texture2D( tDepth, vUv ).x >= 0.99999;
-          float line = sky ? 0.0 : clamp( smoothstep( 0.05, 0.16, ed ) + smoothstep( 0.14, 0.36, el ) * 0.5, 0.0, 1.0 ) * ( 1.0 - smoothstep( 250.0, 700.0, exp( d0 ) ) );
-          float L0 = max( lum( c ), 1e-3 ), st = 5.0, qL = L0 * st, fl = floor( qL ), band = ( fl + smoothstep( 0.42, 0.58, qL - fl ) ) / st + 0.06;
-          band = 0.1 + 0.9 * band;                                    // 그늘을 들어 올림 (셀 그림은 그늘도 색이 보임)
-          vec3 fc = c / L0 * band; float g2 = lum( fc ); fc = mix( vec3( g2 ), fc, 1.4 );
-          if ( sky ) fc = mix( fc, vec3( g2 ) * vec3( 0.86, 0.93, 1.0 ) + vec3( 0.04, 0.06, 0.09 ), 0.35 );
-          fc = mix( fc, vec3( 0.06, 0.07, 0.10 ), line * 0.9 );
-          c = mix( c, clamp( fc, 0.0, 1.0 ), uToon );
-        }
         vec2 q = vUv - 0.5; q.x *= uRes.x / uRes.y;
-        c *= 1.0 - uVignette * smoothstep( 0.35, 1.05, length( q ) );
+        c *= 1.0 - uVignette * ( 1.0 - 0.75 * uSketch ) * smoothstep( 0.35, 1.05, length( q ) );
         c = toSRGB( clamp( c, 0.0, 1.0 ) );
         { float lu = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ); c = mix( vec3( lu ), c, uSat ); c = clamp( ( c - 0.5 ) * uCon + 0.5, 0.0, 1.0 ); }   // 채도 · 대비 (설정)
         if ( uBW > 0.001 ) {                                                // 흑백 화면 (흑백 단추 · 영화 실시간 숏): CSS grayscale(1) contrast(1.2) brightness(1.12) 와 같은 차례
@@ -599,7 +582,7 @@ export function createPost(renderer) {
       const tu = taaMat.uniforms;
       tu.uReset.value = (!hvalid || moved || acc === 1) ? 1 : 0; tu.uBlend.value = acc > 0 ? 1 / acc : opts.taaBlend; tu.uNoClip.value = acc > 1 ? 1 : 0;
       tu.tCur.value = sceneRT.texture; tu.tHist.value = hist[hping ^ 1].texture; tu.tDepth.value = sceneRT.depthTexture; tu.uRes.value.set(W, H);
-      const giK = opts.under > 0.5 || opts.sketch > 0.01 ? 0 : (acc > 0 ? (opts.giPhoto ?? 0.8) : Math.max(opts.gi || 0, opts.giIn || 0));   // 사진 렌더는 늘 켬 · 화면은 설정 (물속 · 스케치 끔)
+      const giK = opts.under > 0.5 || opts.sketch > 0.97 ? 0 : (acc > 0 ? (opts.giPhoto ?? 0.8) : Math.max(opts.gi || 0, opts.giIn || 0));   // 사진 렌더는 늘 켬 · 화면은 설정 (물속 · 스케치 끔)
       if (giK > 0) { const g = giMat.uniforms; g.tScene.value = sceneRT.texture; g.tDepth.value = sceneRT.depthTexture; g.uCam.value.copy(camera.position); g.uRes.value.set(W, H);
         g.uFrame.value = (giFrame++ % 64) + (acc > 0 ? acc * 3.1 : 0); g.uSeaY.value = opts.seaY ?? -2.25; g.uK.value = giK; g.uHot.value = acc > 0 || (opts.gi || 0) >= (opts.giIn || 0) ? 3.0 : 0.7; draw(giMat, giRT); }   // (동 안: 밝은 등 원판이 천장에 얼룩으로 번지지 않게 낮게)
       tu.tGI.value = giRT.texture; tu.uGI.value = giK > 0 ? 1 : 0;
@@ -611,7 +594,7 @@ export function createPost(renderer) {
       draw(taaMat, hist[hping]); src = hist[hping].texture; hping ^= 1; hvalid = true;
     } else hvalid = false;
     comp.uniforms.tScene.value = src; grMask.uniforms.tScene.value = src;
-    const aeRun = !(opts.accum > 0) && !(opts.sketch > 0.01) && opts.aeRun !== false;     // 밝기는 늘 잼 (기준 = 밖에 있을 때 눈이 맞춘 밝기) · 쓰는 것은 opts.ae (동 안)
+    const aeRun = !(opts.accum > 0) && opts.aeRun !== false;     // 밝기는 늘 잼 (기준 = 밖에 있을 때 눈이 맞춘 밝기) · 쓰는 것은 opts.ae (동 안)
     if (aeRun) autoExposure(src, t, (opts.ae || 0) > 0.001); else aeValid = false;
     comp.uniforms.uAE.value = aeRun && aeValid ? (opts.ae || 0) : 0; comp.uniforms.uAEMax.value = opts.aeMax ?? 3.0; comp.uniforms.uAEMin.value = opts.aeMin ?? 1.0; comp.uniforms.uAEOut.value = aeRun && aeValid ? (opts.aeOut || 0) : 0;      // 바깥에서도 사진기처럼 조금 (그늘진 동은 밝게 · 해를 마주 본 자리는 덜 하얗게)
     if (aeRun && (opts.awb || 0) > 0.001) { whiteBalance(src, Math.min(0.25, Math.max(0, t - (aeT ?? t)) || 0.016)); comp.uniforms.uAWB.value = opts.awb; } else { comp.uniforms.uAWB.value = 0; awbValid = false; }
@@ -631,10 +614,10 @@ export function createPost(renderer) {
     comp.uniforms.uTime.value = t; comp.uniforms.uBloom.value = opts.bloom; comp.uniforms.uExposure.value = opts.exposure; comp.uniforms.uTone.value = opts.tone; comp.uniforms.uLook.value = opts.look; comp.uniforms.uHal.value = opts.halation; comp.uniforms.uSplit.value = opts.split;
     comp.uniforms.uVignette.value = opts.vignette; comp.uniforms.uGrain.value = opts.grain; comp.uniforms.uSharp.value = ( opts.sharp ?? 0.45 ) * ( opts.taa ? 1 : 0.4 ) * ( opts.sketch > 0.01 ? 0 : 1 ); comp.uniforms.uSat.value = opts.saturation; comp.uniforms.uCon.value = opts.contrast; comp.uniforms.uFlash.value = opts.flash; comp.uniforms.uCloudK.value = opts.cloudShadow; comp.uniforms.uCloudSun.value.copy(opts.cloudDir); comp.uniforms.uCloudW.value.copy(opts.cloudWind).multiplyScalar(t); comp.uniforms.uCamPos.value.copy(camera.position);
     { const ch = opts.cutHaze; if (ch) { comp.uniforms.uCutHaze.value.set(ch[0], ch[1], ch[2], ch[3]); if (opts.cutDir) comp.uniforms.uCutDir.value.copy(opts.cutDir); if (opts.cutHazeCol) comp.uniforms.uCutHazeCol.value.copy(opts.cutHazeCol); } else comp.uniforms.uCutHaze.value.x = 0; }
-    comp.uniforms.uSketch.value = opts.sketch; comp.uniforms.uSketchT.value = t; comp.uniforms.uUnder.value = opts.under; comp.uniforms.uSeaY.value = opts.seaY ?? -2.25; comp.uniforms.uDrops.value = opts.drops || 0; comp.uniforms.uBW.value = opts.bw || 0; comp.uniforms.uToon.value = opts.toon || 0;
+    comp.uniforms.uSketch.value = opts.sketch; comp.uniforms.uDraw.value = opts.sketchDraw ?? 1; comp.uniforms.uGhost.value = opts.ghost ?? 1; comp.uniforms.uWarm.value = opts.warm || 0; comp.uniforms.uNearB.value = opts.sketch > 0.9 ? 0 : opts.nearBlur || 0; if (opts.sketchCons) opts.sketchCons.forEach((v, i) => comp.uniforms.uCons.value[i].set(...v)); comp.uniforms.uSketchT.value = t; comp.uniforms.uUnder.value = opts.under; comp.uniforms.uSeaY.value = opts.seaY ?? -2.25; comp.uniforms.uDrops.value = opts.drops || 0; comp.uniforms.uBW.value = opts.bw || 0; comp.uniforms.uToon.value = opts.toon || 0;
     camera.updateMatrixWorld(); comp.uniforms.uInvVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
     comp.uniforms.uVPm.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); comp.uniforms.uSSR.value = opts.ssr || 0; comp.uniforms.uWet.value = opts.wet || 0; comp.uniforms.uMist.value = opts.mist || 0; comp.uniforms.uMistCol.value.copy(opts.mistCol); comp.uniforms.uMistW.value.copy(opts.mistWind);
-    draw(comp, null);
+    if (window.__MOBILE) (upM ||= window.__mUpscaler(renderer, draw))(comp, W, H); else draw(comp, null);
     if (opts.edgeDebug) { dbgMat.uniforms.tSrc.value = edgeRT.texture; draw(dbgMat, null); }      // (점검: 모서리 빛 버퍼 — R 볼록 · G 오목)
     if (opts.taa) { camera.clearViewOffset(); camera.updateMatrixWorld(); prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); lastPos.copy(camera.position); lastQ.copy(camera.quaternion); }
   }
