@@ -256,7 +256,8 @@ function afterBoot() {
   const P = window.__p;
   document.body.classList.add("mready");
   P.post.opts.grain = 0;                                                                          // 필름 알갱이는 작은 화면을 키울 때 모래처럼 보임 (2026-12-16)
-  setInterval(furnCull, 200); try { window.__mSort(P.renderer, P.camera); window.__mSky(P, quality); window.__mShadow(P, quality); } catch (e) { console.warn("[휴대폰] 하늘 · 차례", e); }
+  try { const L = []; P.scene.traverse((o) => { if (/^마을 세부 실제 건물 틀/.test(o.name) && o.isMesh) L.push(o); }); window.__mCells = L.flatMap((o) => window.__mSplit(o)); } catch (e) { console.warn('[휴대폰] 나누기', e); }
+  setInterval(furnCull, 200); try { window.__mSort(P.renderer, P.camera); window.__mSky(P, quality); window.__mShadow(P, quality); window.__mReflLite(P); window.__mCompileSafe(P.renderer); } catch (e) { console.warn("[휴대폰] 하늘 · 차례", e); }
   try { P.scene.updateMatrixWorld(true); window.__mFreeze?.(P.scene); } catch { /* */ }
   if (mode === "ride" && P.ride) P.ride.view = 3;                                                // 플랫폼 타기 = 늘 플랫폼 안에서 걷기 (시점 단추 없음 — 2026-12-13 사용자)
   // 내부 모형은 미리 받지 않음 — 플랫폼이 그 동에 멈췄을 때만 (체험하기를 빨리)
@@ -275,6 +276,7 @@ function furnCull() {
   const P = window.__p, I = P?.dongIn; if (!I?.cache) return;
   const inP = P.mode?.() === "ride" && P.ride?.view === 3, act0 = I.isInside?.() ? I.active?.() : null;
   for (const g of P.scene.children) { if (g.name === "주거동" && g.children.length) { drawFirst(g, -90); window.__mPre?.(g, inP && g.visible && g.position.distanceTo(P.camera.position) < 14); } else if (/동 내부$/.test(g.name)) { drawFirst(g, -60); window.__mPre?.(g, !!act0 && g.name.startsWith(act0) && g.visible); } else if (/^(마을 세부|에어컨|엘리베이터)/.test(g.name) && !g.userData.mF) { g.userData.mF = 1; g.traverse((o) => { if (o.layers.mask === 1) o.layers.set(2); }); } }     // 안에 서 있는 것부터 그림 (뒤의 마을 · 바다는 가려진 만큼 안 칠함)
+  for (const m of window.__mCells || []) { const c = m.geometry.boundingSphere; m.visible = c.center.distanceTo(P.camera.position) - c.radius < window.__mR(170); }
   const inside = I.isInside?.(), act = I.active?.(), far = window.__mFar || 1;
   for (const [d, D] of I.cache) {
     if (!D.on) continue;

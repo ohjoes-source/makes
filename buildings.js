@@ -617,7 +617,7 @@ export function houseDetails(det) {
   }
   let last = -1;
   grp.userData.instances = n;
-  grp.userData.update = (cam, t) => { if (t - last < 0.5) return; last = t; for (const g of list) { const c = g.userData.c, d = Math.hypot(c.x - cam.position.x, c.z - cam.position.z); g.visible = d < (window.__mR ? window.__mR(230) : 340);
+  grp.userData.update = (cam, t) => { if (t - last < 0.5) return; last = t; for (const g of list) { const c = g.userData.c, d = Math.hypot(c.x - cam.position.x, c.z - cam.position.z); g.visible = d < (window.__mR ? window.__mR(160) : 340);
       const sh = d < 175; if (g.userData.sh !== sh) { g.userData.sh = sh; for (const im of g.children) im.castShadow = sh; } } };   // 그림자는 가까운 구역만 (가까운 그림자 칸 26 ~ 60m + 구역 반지름 — 멀리 있는 구역까지 한 장에 100번 넘게 그림자 판에 그렸음)
   return grp;
 }

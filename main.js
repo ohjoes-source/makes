@@ -29,7 +29,7 @@ import { createPlanCard } from "./plancard.js";
 import { createNationwide } from "./nationwide.js";
 import { fixCrowd } from "./crowdfix.js";
 import { loadSky } from "./sky.js";
-import { createLOD } from "./lod.js";
+import { createLOD } from "./m/lod2.js";
 import { createHud, createFps } from "./hud.js";
 import { MeshBVH, CENTER } from "three-mesh-bvh";
 import { textureArrays } from "./textures.js";
@@ -108,7 +108,7 @@ let resizeHook = null;
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
   scale = Math.min(scale, pxCap());
-  { const d = window.__MOBILE ? window.__mDpr(quality) : 1, k = w + 'x' + h + '@' + d; if (!window.__MOBILE || k !== window.__mCanvas) { window.__mCanvas = k; renderer.setPixelRatio(d); renderer.setSize(w, h, false); } }
+  { const d = window.__MOBILE ? window.__mDpr(quality, scale) : 1, k = w + 'x' + h + '@' + d; if (!window.__MOBILE || k !== window.__mCanvas) { window.__mCanvas = k; renderer.setPixelRatio(d); renderer.setSize(w, h, false); } }
   post.setSize(w * scale, h * scale);
   resizeHook?.(w * scale * h * scale);
   camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
@@ -1368,6 +1368,7 @@ async function boot() {
       if (M0) { scene.remove(M0.group); M0.K.value = 0; M0.caps.visible = false; } camera.copy(keep); camera.updateProjectionMatrix(); log(`투어 자리 미리 그리기 ${n}장 ${Math.round(performance.now() - t0)}ms`); } }
   const lod = Q.get("lod") === "0" ? null : createLOD({ meshes: [...S.model, ...dongIn.farMeshes()], log }); window.__lod = lod;
   if (!Q.get("dbg")) bT.free();                                                // (?dbg=1 이면 남김 — 점검 도구 walls.mjs)
+  if (window.__mCalib && lod) { setLoad(0.995, "이 휴대폰에 맞추는 중"); await frame(); for (let i = 0; i < 60 && !lod.done; i++) { lod.warm(30); await frame(); } lod.update(1, camera); const s = await window.__mCalib({ renderer, post, water, scene, camera, env, path, stops, w: view.clientWidth, h: view.clientHeight, cap: capOf(), quality }); if (s) scale = s; resize(); }
   setLoad(1, ""); loadEl.classList.add("gone");
   // 시작 자리 동(B)과 그 옆 A동의 내부 모형 · 셰이더를 뒤에서 미리 (걸어 들어갈 때 기다리지 않게 — 셰이더는 동끼리 대부분 같이 씀)
   setTimeout(async () => { const sd = text.story?.start?.dong || "B"; for (const d of [sd, sd === "A" ? "B" : "A"]) { if (dongIn.dongs?.includes?.(d)) await dongIn.prewarm(d); } await crowdSim.prep(dongIn.cache?.get?.(sd)); }, 2500);

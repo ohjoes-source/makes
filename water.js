@@ -527,7 +527,7 @@ export function createWater(renderer, env, { seaLevel = -2.25, preset = "breezy"
   const blend = { transparent: true, depthWrite: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor };   // (알파 0 = 모서리 빛 끔 — post.js)
   const mat = new THREE.ShaderMaterial({ uniforms: WU, vertexShader: OCEAN_VS, fragmentShader: OCEAN_FS, side: THREE.DoubleSide, ...blend });
-  const ocean = new THREE.Mesh(polarGrid(), mat);
+  const ocean = new THREE.Mesh(polarGrid(160, 30000), mat);
   ocean.frustumCulled = false; ocean.name = "바다"; ocean.receiveShadow = false; ocean.renderOrder = 5;
   ocean.onBeforeRender = (r, s, cam) => { WU.uCam.value.copy(cam.position); };
   const lakeMat = new THREE.ShaderMaterial({ uniforms: { ...WU, uLake: { value: 1 }, uHasShore: { value: 0 }, uHasRefl: { value: 0 } }, vertexShader: LAKE_VS, fragmentShader: OCEAN_FS, ...blend });

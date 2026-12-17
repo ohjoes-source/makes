@@ -354,7 +354,7 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
     update(cam) {
       TU.uTreeCam.value.copy(cam.position); TU.uTreeFade.value += (fadeWant - TU.uTreeFade.value) * 0.08; TU.uTreeMid.value += (midWant - TU.uTreeMid.value) * 0.12; CARD_SH.uTreeFade.value = Math.min(42, TU.uTreeMid.value);
       GU.uCam.value.copy(cam.position); grass.visible = cam.position.y - (field.at(cam.position.x, cam.position.z) ?? -100) < 60;
-      rice.userData.U.uCam.value.copy(cam.position); rice.visible = grass.visible && cam.position.y - (field.at(cam.position.x, cam.position.z) ?? -100) < 25;
+      rice.userData.U.uCam.value.copy(cam.position); rice.visible = grass.visible && cam.position.y - (field.at(cam.position.x, cam.position.z) ?? -100) < 25; { const nr = window.__mNear(field, cam, sea); if (!nr.rice) rice.visible = false; if (!nr.grass) grass.visible = false; }
       if (cam.position.distanceToSquared(lastPos) > 25) { lastPos.copy(cam.position); const a = performance.now(); assign(cam); window.__lastEv = `lod ${Math.round(performance.now() - a)}ms @${Math.round(a)}`; }
     },
   };

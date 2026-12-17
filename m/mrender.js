@@ -5,8 +5,8 @@
 //      해상도를 낮춰도 빨라지지 않으면(절전 모드 30프레임 · CPU 가 느린 때) 해상도는 되돌리고 대신 그리는 거리를 줄임 (window.__mFar).
 import * as THREE from "three";
 
-const CSS_PX = { low: 1.5, mid: 2, high: 2.5 };
-window.__mDpr = (q) => Math.min(window.devicePixelRatio || 1, CSS_PX[q] || 2);
+const CSS_PX = { low: 1.5, mid: 2, high: 2.5 }; let hiPx = false;   // 선명하게: 세계를 작게 그리는 동안(1.4 아래)은 그림판도 2배로 — 키우는 값이 헛되지 않게
+window.__mDpr = (q, s = 2) => { if (q === 'high') { hiPx = s > (hiPx ? 1.25 : 1.45); return Math.min(window.devicePixelRatio || 1, hiPx ? CSS_PX.high : 2); } return Math.min(window.devicePixelRatio || 1, CSS_PX[q] || 2); };
 
 window.__mUpscaler = (renderer, draw) => {
   const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false });
@@ -46,7 +46,7 @@ window.__mLite = (comp, o, cam) => {
 
 // main.js adapt 대신 (build.py PATCH): get() → { scale, max, quality }, set(scale), down() = 화질 한 단계 내림
 window.__mAdaptMake = ({ get, set, down }) => {
-  const N = 40, buf = []; let last = 0, skip = 20, good = 0, bad = 0, ceil = 9, ceilT = 0, ceilHold = 30000, trial = null, hold = 0, capped = 0;
+  const N = 40, buf = []; let idle = 0, last = 0, skip = 20, good = 0, bad = 0, ceil = 9, ceilT = 0, ceilHold = 60000, trial = null, hold = 0, capped = 0;
   const med = () => { const a = buf.slice().sort((x, y) => x - y); const n = Math.ceil(a.length * 0.9); let t = 0; for (let i = 0; i < n; i++) t += a[i]; return t / n; };   // (느린 10% 를 뺀 평균 — 가운데값은 화면 주사율 단위로만 나와 13.9ms 도 20ms 로 보였음)
   const go = (s, why) => { set(s); skip = 24; buf.length = 0; window.__mLog?.(`해상도 ${s.toFixed(2)} ${why}`); };
   window.__mAdapt = { get state() { return { ceil: +ceil.toFixed(2), capped, far: window.__mFar || 1, ms: buf.length ? +med().toFixed(1) : 0 }; } };
@@ -59,19 +59,19 @@ window.__mAdaptMake = ({ get, set, down }) => {
     buf.push(dt); if (buf.length < N) return;
     const ms = med(); const { scale, max, quality, cpu } = get(); buf.length = 0;
     if (now > ceilT) ceil = 9;
-    const top = Math.min(max, ceil), low = quality === "low" ? 0.8 : quality === "high" ? 1.25 : 1.0;   // (선명하게는 1.25 아래로 내리느니 보통으로 — 큰 화면판에 키우는 값이 더 듦)
+    const top = Math.min(max, ceil, (window.__mCal?.s || 9) * 1.25), low = quality === "low" ? 0.8 : quality === "high" ? 0.9 : 1.0;
     if (scale > max + 1e-3) { go(max, "한도"); return; }
     if (trial) {                                                              // 방금 낮춘 것이 효과가 있었나
       if (ms > 18 && ms > trial.ms * 0.95) { if (++trial.n >= 2) { const s0 = trial.s0; trial = null; hold = now + 25000; capped++; window.__mFar = Math.max(0.5, (window.__mFar || 1) * 0.8); go(s0, "해상도 탓이 아님 → 그리는 거리 줄임"); return; } }
       else trial = null;
     }
-    if (ms > 18.4 && cpu > 0.7 * ms) {                                        // 폰의 계산(CPU)이 느린 것 — 해상도는 두고 그리는 거리를 줄임
+    if (ms > 17.7 && cpu > 0.7 * ms) {                                        // 폰의 계산(CPU)이 느린 것 — 해상도는 두고 그리는 거리를 줄임
       good = 0; if (now > hold) { hold = now + 6000; window.__mFar = Math.max(0.45, (window.__mFar || 1) * 0.82); window.__mLog?.(`거리 ${window.__mFar.toFixed(2)} (계산 ${cpu.toFixed(1)}ms)`); } return; }
-    if (ms > 18.4) {
+    if (ms > 17.7) {
       good = 0; if (now < hold) return; if (++bad < 2 && ms < 26) return; bad = 0;
-      if (scale > low + 0.02) { ceil = scale * 0.97; ceilT = now + ceilHold; ceilHold = Math.min(240000, ceilHold * 1.8); trial ??= { ms, s0: scale, n: 0 }; go(Math.max(low, scale * (ms > 30 ? 0.72 : 0.86)), "느림 " + ms.toFixed(1)); }
-      else if (quality === "high" || (quality !== "low" && !capped)) { trial = null; down(); window.__mLog?.("화질 내림 " + ms.toFixed(1)); skip = 40; }
-    } else { bad = 0; if (++good >= 7 && scale < top - 0.02) { good = 0; go(Math.min(top, scale * 1.1), "넉넉 " + ms.toFixed(1)); } else if (good >= 14) { good = 0; if ((window.__mFar || 1) < 0.99 && now > hold && cpu < 9) window.__mFar = Math.min(1, window.__mFar * 1.15); } }
+      if (scale > low + 0.02) { ceil = scale * 0.9; ceilT = now + ceilHold; ceilHold = Math.min(240000, ceilHold * 1.8); trial ??= { ms, s0: scale, n: 0 }; go(Math.max(low, scale * (ms > 30 ? 0.72 : 0.86)), "느림 " + ms.toFixed(1)); }
+      else if (quality === "mid" && !capped) { trial = null; down(); window.__mLog?.("화질 내림 " + ms.toFixed(1)); skip = 40; }
+    } else { bad = 0; if ((ms < 14.6 || Math.abs(ms - 16.67) < 0.4) && ++good >= 7 && scale < top - 0.02) { good = 0; go(Math.min(top, scale * 1.1), "넉넉 " + ms.toFixed(1)); } else if (good >= 14 || (ms < 17.7 && ++idle >= 30 && !(idle = 0))) { good = 0; if ((window.__mFar || 1) < 0.99 && now > hold && cpu < 9) window.__mFar = Math.min(1, window.__mFar * 1.15); } }
   };
 };
 
@@ -104,13 +104,13 @@ window.__mPre = (g, inside) => {
 // 하늘 = 미리 그려 두는 여섯 면 그림 (2026-12-17): 입체 구름을 화소마다 매번 계산하던 것(한 장의 7ms)을, 면을 얇은 띠로 나눠 몇 초에 걸쳐 그려 두고 두 장을 겹쳐 넘김.
 //   한 번 그린 것을 오래 쓰므로 걸음 수는 오히려 늘려 구름이 더 고움. 시간 · 날씨를 바꾸면 새로 다 그릴 때까지만 예전 방식. 별이 뜬 밤은 구름 계산이 없어 예전 그대로(별이 또렷하게)
 window.__mSky = (P, q) => {
-  const R = P.renderer, E = P.env, SU = E.U, NS = { low: 448, mid: 640, high: 768 }, ROWS = 8, wait = 5.5, fadeT = 1.6;
+  const R = P.renderer, E = P.env, SU = E.U, NS = { low: 448, mid: 640, high: 768 }, ROWS = 16, wait = 5.5, fadeT = 1.6;
     const mk = (n) => { const rt = new THREE.WebGLCubeRenderTarget(n, { type: THREE.HalfFloatType, format: THREE.RGBFormat, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); rt.texture.internalFormat = "R11F_G11F_B10F"; return rt; };
   const n0 = NS[q] || 640, rts = [mk(n0), mk(n0)], cams = rts.map((r) => { const c = new THREE.CubeCamera(1, 10000, r); c.coordinateSystem = R.coordinateSystem; c.updateCoordinateSystem(); c.updateMatrixWorld(true); return c; });
   const sc = new THREE.Scene(), dome = new THREE.Mesh(E.sky.geometry, E.skyMat); dome.scale.setScalar(4000); dome.frustumCulled = false; sc.add(dome);
-  const mat = new THREE.ShaderMaterial({ uniforms: { tA: { value: rts[0].texture }, tB: { value: rts[1].texture }, uK: { value: 0 } }, side: THREE.BackSide, depthWrite: false,
+  const mat = new THREE.ShaderMaterial({ uniforms: { tA: { value: rts[0].texture }, tB: { value: rts[1].texture }, uK: { value: 0 }, uTx: { value: 2 / n0 } }, side: THREE.BackSide, depthWrite: false,
     vertexShader: "varying vec3 vDir; void main() { vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); gl_Position = p.xyww; }",
-    fragmentShader: "uniform samplerCube tA, tB; uniform float uK; varying vec3 vDir; void main() { vec3 d = vDir; gl_FragColor = vec4( uK <= 0.0 ? textureCube( tA, d ).rgb : uK >= 1.0 ? textureCube( tB, d ).rgb : mix( textureCube( tA, d ).rgb, textureCube( tB, d ).rgb, uK ), 1.0 ); }" });
+    fragmentShader: "uniform samplerCube tA, tB; uniform float uK; uniform float uTx; varying vec3 vDir; vec3 rd( samplerCube c, vec3 d, vec3 a, vec3 b ) { return ( textureCube( c, d + a * 0.9 + b * 0.35 ).rgb + textureCube( c, d - a * 0.35 + b * 0.9 ).rgb + textureCube( c, d - a * 0.9 - b * 0.35 ).rgb + textureCube( c, d + a * 0.35 - b * 0.9 ).rgb ) * 0.25; } void main() { vec3 d = normalize( vDir ), a = normalize( cross( d, abs( d.y ) > 0.9 ? vec3( 1.0, 0.0, 0.0 ) : vec3( 0.0, 1.0, 0.0 ) ) ) * uTx, b = cross( d, a ); gl_FragColor = vec4( uK <= 0.0 ? rd( tA, d, a, b ) : uK >= 1.0 ? rd( tB, d, a, b ) : mix( rd( tA, d, a, b ), rd( tB, d, a, b ), uK ), 1.0 ); }" });
   const steps = []; for (const f of [0, 1, 2, 4, 5]) for (let r = 0; r < ROWS; r++) steps.push([f, r, ROWS]); steps.push([3, 0, 1]);
   const S = { front: -1, job: null, next: 0, fade: -1, sig: "", t: 0, n: 0, fr: 0 }, off = new THREE.Vector2();
   const sig = () => { const s = E.state, d = SU.uSunDir.value; return [s.preset, s.hour?.toFixed(2), d.x.toFixed(3), d.y.toFixed(3), d.z.toFixed(3), SU.uCover.value.toFixed(2), SU.uNight.value.toFixed(2), s.clouds, SU.uSkyScale.value.toFixed(2)].join(); };
@@ -126,7 +126,7 @@ window.__mSky = (P, q) => {
     if (S.front >= 0) use(mat);
     if (S.fade >= 0) { S.fade += dt / fadeT; const k = Math.min(1, S.fade), to = 1 - S.front; mat.uniforms.uK.value = to === 1 ? k * k * (3 - 2 * k) : 1 - k * k * (3 - 2 * k); if (k >= 1) { S.front = to; S.fade = -1; S.next = t + wait; } return; }
     if (!S.job) { if (t < S.next) return; const T = SU.uTime.value; off.set(T * 7.0 + (E.state.cloudBase?.x || 0), T * 2.4 + (E.state.cloudBase?.y || 0)); S.job = { i: S.front < 0 ? 0 : 1 - S.front, k: 0, off: off.clone() }; }
-    const first = S.front < 0; if (!first && (S.fr++ & 1)) return; for (let i = 0; i < (first ? 2 : 1) && S.job.k < steps.length; i++) step(S.job.k++);
+    const first = S.front < 0; if (!first && (S.fr++ & 1)) return; for (let i = 0; i < (first ? 4 : 1) && S.job.k < steps.length; i++) step(S.job.k++);
     if (S.job.k >= steps.length) { S.n++; if (first) { S.front = S.job.i; mat.uniforms.uK.value = S.front; use(mat); S.next = t + wait; } else S.fade = 0; S.job = null; } };
   requestAnimationFrame(tick); window.__mSkyS = S; return S;
 };
@@ -189,3 +189,32 @@ window.__mShadow = (P, quality) => {
     k += (want - k) * Math.min(1, dd * 3); U.uMShK.value.x = S.n ? k : 0; plat(now, S.n && k > 0.01 && !S.noP); };
   requestAnimationFrame(tick); window.__mShS = S; return S;
 };
+
+// 시작 전에 이 폰의 속도를 잼 (2026-12-17 사용자: 선명하게여도 렉이 없어야): 불러오기 화면 뒤에서 두 크기로 몇 장 그려 (고정값 a + 화소값 b) → 초당 60장이 되는 가장 큰 크기로 시작
+window.__mCalib = async ({ renderer, post, water, scene, camera, env, path, stops, w, h, cap, quality }) => {
+  const gl = renderer.getContext(), px = new Uint8Array(4), keep = camera.clone(), T0 = performance.now(), v = new THREE.Vector3(), wait = () => new Promise((r) => setTimeout(r, 0));
+  const one = (s) => { post.setSize(w * s, h * s); const t = performance.now(); water.renderReflection(scene, camera, w * s, h * s); post.render(scene, camera, 0); renderer.setRenderTarget(null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t; };
+  const avg = async (s) => { one(s); let m = []; for (let i = 0; i < 4; i++) { m.push(one(s)); if (i & 1) await wait(); } m.sort((p, q) => p - q); return (m[0] + m[1] + m[2]) / 3; };
+  const R = []; try { for (const sp of [stops[0], stops[5], stops[1]]) { if (!sp || performance.now() - T0 > 5000) break; const p = path.at(sp.s), q = path.at(sp.s + 30); camera.position.set(p.x + 4, p.y - 5, p.z + 4); camera.fov = 64; camera.near = 0.3; camera.updateProjectionMatrix(); camera.lookAt(v.set(q.x, q.y - 5, q.z)); camera.updateMatrixWorld(); env.follow(v, 60);
+    const s1 = 0.7, s2 = 1.4, t1 = await avg(s1), t2 = await avg(s2), b = Math.max(0.15, (t2 - t1) / (s2 * s2 - s1 * s1)), a = Math.max(0.5, t1 - b * s1 * s1); R.push([a, b]); } } catch (e) { console.warn("[휴대폰] 속도 재기", e); }
+  camera.copy(keep); camera.updateProjectionMatrix(); if (!R.length) return null;
+  const want = 22,   /* (한 장씩 끝까지 기다려 재면 실제보다 약 1.5배 길게 나옴 — 내장 그래픽에서 실제 18ms 가 28ms) */
+     ss = R.map(([a, b]) => Math.sqrt(Math.max(0.2, (want - a) / b))).sort((x, y) => x - y), s = Math.max(quality === "low" ? 0.8 : 0.95, Math.min(cap, ss[ss.length >> 1]));
+  if (Math.max(...R.map((r) => r[0])) > 15) window.__mFar = 0.75;                                              // 화소와 상관없이 느린 폰 → 그리는 거리부터 줄임
+  window.__mCal = { s: +s.toFixed(3), R: R.map((r) => r.map((x) => +x.toFixed(1))), ms: Math.round(performance.now() - T0), far: window.__mFar || 1 }; console.log("[휴대폰] 속도", JSON.stringify(window.__mCal)); return s;
+};
+// 바다 반사: 동 · 브릿지를 가장 가벼운 모양으로 (일렁이는 물이라 안 보임)
+window.__mReflLite = (P) => { const W = P.water, f = W.renderReflection; W.renderReflection = (...a) => { const L = window.__lod?.list || [], k = L.map((q) => q.m.geometry); for (const q of L) { const g = q.lod2 || q.lod; if (g) q.m.geometry = g; } try { f(...a); } finally { L.forEach((q, i) => { q.m.geometry = k[i]; }); } }; };
+// 둘레에 논 · 땅이 없으면 벼 · 풀을 안 그림 (늘 13만 삼각형을 그리고 있었음)
+window.__mNear = (field, cam, sea) => { const S = window.__mNearS ||= { n: 0, rice: true, grass: true }; if (S.n++ % 12) return S; const x = cam.position.x, y = cam.position.y, z = cam.position.z, up = y - (field.at(x, z) ?? -100); let r = false, g = false;
+  if (up < 19) for (let i = -3; i <= 3 && !r; i++) for (let j = -3; j <= 3; j++) if (field.fieldAt(x + i * 6, z + j * 6) > 0.3) { r = true; break; }
+  if (up < 60) for (let i = -3; i <= 3 && !g; i++) for (let j = -3; j <= 3; j++) { const h = field.at(x + i * 13, z + j * 13); if (h != null && h > sea + 1.5) { g = true; break; } }
+  S.rice = r; S.grass = g; return S; };
+// 한 덩어리로 합쳐진 잔 부재(실제 건물 창틀)를 90m 칸으로 나눔 → 화면 밖 · 먼 칸은 안 그림
+window.__mSplit = (mesh, cell = 90) => { const g = mesh.geometry, pos = g.attributes.position; if (g.index || pos.count < 9000) return [mesh]; const by = new Map(), A = pos.array, n = pos.count / 3;
+  for (let t = 0; t < n; t++) { const k = Math.floor(A[t * 9] / cell) + "," + Math.floor(A[t * 9 + 2] / cell); (by.get(k) || by.set(k, []).get(k)).push(t); }
+  const out = []; for (const L of by.values()) { const q = new THREE.BufferGeometry(); for (const [nm, at] of Object.entries(g.attributes)) { const s = at.itemSize * 3, B = new at.array.constructor(L.length * s); L.forEach((t, i) => B.set(at.array.subarray(t * s, t * s + s), i * s)); q.setAttribute(nm, new THREE.BufferAttribute(B, at.itemSize, at.normalized)); } q.computeBoundingSphere(); const m = new THREE.Mesh(q, mesh.material); m.name = mesh.name; m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.layers.mask = mesh.layers.mask; m.matrixAutoUpdate = false; mesh.add(m); out.push(m); }
+  mesh.geometry = new THREE.BufferGeometry(); mesh.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3)); mesh.geometry.boundingSphere = new THREE.Sphere(); g.dispose(); return out; };
+
+// three 의 compileAsync 는 기다리는 동안 버려진 재질이 있으면 오류를 내고 영영 안 끝남 (모드를 빨리 오갈 때) → 버려진 것은 된 것으로 봄
+window.__mCompileSafe = (R) => { R.compileAsync = (scene, camera, target = null) => { const left = new Set(R.compile(scene, camera, target)); return new Promise((res) => { const f = () => { for (const m of left) { let ok = true; try { const p = R.properties.get(m).currentProgram; ok = !p || p.isReady(); } catch { /* */ } if (ok) left.delete(m); } if (left.size) setTimeout(f, 10); else res(scene); }; setTimeout(f, 10); }); }; };
