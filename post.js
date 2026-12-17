@@ -582,7 +582,7 @@ export function createPost(renderer) {
       const tu = taaMat.uniforms;
       tu.uReset.value = (!hvalid || moved || acc === 1) ? 1 : 0; tu.uBlend.value = acc > 0 ? 1 / acc : opts.taaBlend; tu.uNoClip.value = acc > 1 ? 1 : 0;
       tu.tCur.value = sceneRT.texture; tu.tHist.value = hist[hping ^ 1].texture; tu.tDepth.value = sceneRT.depthTexture; tu.uRes.value.set(W, H);
-      const giK = opts.under > 0.5 || opts.sketch > 0.97 ? 0 : (acc > 0 ? (opts.giPhoto ?? 0.8) : Math.max(opts.gi || 0, opts.giIn || 0));   // 사진 렌더는 늘 켬 · 화면은 설정 (물속 · 스케치 끔)
+      const giK = window.__MOBILE && !(acc > 0) ? 0 : opts.under > 0.5 || opts.sketch > 0.97 ? 0 : (acc > 0 ? (opts.giPhoto ?? 0.8) : Math.max(opts.gi || 0, opts.giIn || 0));   // 사진 렌더는 늘 켬 · 화면은 설정 (물속 · 스케치 끔)
       if (giK > 0) { const g = giMat.uniforms; g.tScene.value = sceneRT.texture; g.tDepth.value = sceneRT.depthTexture; g.uCam.value.copy(camera.position); g.uRes.value.set(W, H);
         g.uFrame.value = (giFrame++ % 64) + (acc > 0 ? acc * 3.1 : 0); g.uSeaY.value = opts.seaY ?? -2.25; g.uK.value = giK; g.uHot.value = acc > 0 || (opts.gi || 0) >= (opts.giIn || 0) ? 3.0 : 0.7; draw(giMat, giRT); }   // (동 안: 밝은 등 원판이 천장에 얼룩으로 번지지 않게 낮게)
       tu.tGI.value = giRT.texture; tu.uGI.value = giK > 0 ? 1 : 0;
@@ -616,8 +616,8 @@ export function createPost(renderer) {
     { const ch = opts.cutHaze; if (ch) { comp.uniforms.uCutHaze.value.set(ch[0], ch[1], ch[2], ch[3]); if (opts.cutDir) comp.uniforms.uCutDir.value.copy(opts.cutDir); if (opts.cutHazeCol) comp.uniforms.uCutHazeCol.value.copy(opts.cutHazeCol); } else comp.uniforms.uCutHaze.value.x = 0; }
     comp.uniforms.uSketch.value = opts.sketch; comp.uniforms.uDraw.value = opts.sketchDraw ?? 1; comp.uniforms.uGhost.value = opts.ghost ?? 1; comp.uniforms.uWarm.value = opts.warm || 0; comp.uniforms.uNearB.value = opts.sketch > 0.9 ? 0 : opts.nearBlur || 0; if (opts.sketchCons) opts.sketchCons.forEach((v, i) => comp.uniforms.uCons.value[i].set(...v)); comp.uniforms.uSketchT.value = t; comp.uniforms.uUnder.value = opts.under; comp.uniforms.uSeaY.value = opts.seaY ?? -2.25; comp.uniforms.uDrops.value = opts.drops || 0; comp.uniforms.uBW.value = opts.bw || 0; comp.uniforms.uToon.value = opts.toon || 0;
     camera.updateMatrixWorld(); comp.uniforms.uInvVP.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).invert();
-    comp.uniforms.uVPm.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); comp.uniforms.uSSR.value = opts.ssr || 0; comp.uniforms.uWet.value = opts.wet || 0; comp.uniforms.uMist.value = opts.mist || 0; comp.uniforms.uMistCol.value.copy(opts.mistCol); comp.uniforms.uMistW.value.copy(opts.mistWind);
-    if (window.__MOBILE) (upM ||= window.__mUpscaler(renderer, draw))(comp, W, H); else draw(comp, null);
+    comp.uniforms.uVPm.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); comp.uniforms.uSSR.value = window.__MOBILE ? 0 : opts.ssr || 0; comp.uniforms.uWet.value = opts.wet || 0; comp.uniforms.uMist.value = opts.mist || 0; comp.uniforms.uMistCol.value.copy(opts.mistCol); comp.uniforms.uMistW.value.copy(opts.mistWind);
+    if (window.__MOBILE) (upM ||= window.__mUpscaler(renderer, draw))(window.__mLite(comp, opts, camera), W, H); else draw(comp, null);
     if (opts.edgeDebug) { dbgMat.uniforms.tSrc.value = edgeRT.texture; draw(dbgMat, null); }      // (점검: 모서리 빛 버퍼 — R 볼록 · G 오목)
     if (opts.taa) { camera.clearViewOffset(); camera.updateMatrixWorld(); prevVP.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); lastPos.copy(camera.position); lastQ.copy(camera.quaternion); }
   }

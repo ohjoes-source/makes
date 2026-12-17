@@ -455,7 +455,7 @@ export function buildVillage(meshes, { clsAt, groundAt, roofAt, schools = [], na
 // 시멘트 블록 담 (190 × 390 블록 · 줄눈 10mm — 월드 좌표로, 인스턴스 크기와 상관없이 블록 크기가 같게) · 칠한 담은 인스턴스 색
 function blockWallMaterial() {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92 });
-  m.onBeforeCompile = (sh) => {
+  m.onBeforeCompile = (sh) => { window.__shareU?.(sh);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vWPb; varying vec3 vWNb;")
       .replace("#include <project_vertex>", `#include <project_vertex>
         { vec4 wp = vec4( transformed, 1.0 ); vec3 nn = objectNormal;

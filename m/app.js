@@ -131,11 +131,13 @@ function autoTier() {
   } catch { /* */ }
   return "low";
 }
+// 플랫폼 타기는 늘 '선명하게'로 시작 (2026-12-17 사용자) — 저장한 화질은 걸어서 체험하기에만. 느리면 스스로 해상도 → 화질을 내림
+const startQ = (m) => (m === "ride" ? "high" : ["low", "mid", "high"].includes(sget("m-q")) ? sget("m-q") : autoTier());
 function boot(m) {
   try { window.__prefetchStop?.(); } catch { /* */ }                       // 세계를 짓기 시작하면 미리 받기 멈춤 (같은 파일을 두 번 받지 않게 — 받아 둔 것은 저장소에서)
   { const h1 = document.querySelector("#load h1"); if (h1) h1.textContent = m === "ride" ? "Synapse" : "Space"; }
   const q = new URLSearchParams(window.__MQ_BASE || "");
-  quality = (["low", "mid", "high"].includes(sget("m-q")) ? sget("m-q") : autoTier());   // 고른 화질은 기억, 없으면 GPU 로 (2026-12-14 최종 — 쓸 만한 폰은 '보통')
+  quality = startQ(m);   // 고른 화질은 기억, 없으면 GPU 로 (2026-12-14 최종 — 쓸 만한 폰은 '보통')
   q.set("q", quality);
   if (m === "ride") { q.set("mode", "ride"); q.set("stop", "0"); } else q.set("mode", "walk");
   window.__MQ = "?" + q.toString();
@@ -193,6 +195,7 @@ async function usePlatform(no) {
 function enter(m) {
   const P = window.__p; mode = m; setHash(`${m}-p${platNo}`);
   P.dongIn?.leaveAll?.();
+  { const q = startQ(m); if (q !== quality) { quality = q; P.setQuality?.(q); } }
   if (m === "ride") { P.tour.jump(0); if (P.ride) P.ride.view = 3; P.setMode("ride"); }   // 늘 플랫폼 안 (시점 단추 없음 — 2026-12-13 사용자)
   else { P.setMode("walk"); spawnDepot(); }
   lock(); ui();
@@ -253,7 +256,7 @@ function afterBoot() {
   const P = window.__p;
   document.body.classList.add("mready");
   P.post.opts.grain = 0;                                                                          // 필름 알갱이는 작은 화면을 키울 때 모래처럼 보임 (2026-12-16)
-  setInterval(furnCull, 200);
+  setInterval(furnCull, 200); try { window.__mSort(P.renderer, P.camera); window.__mSky(P, quality); window.__mShadow(P, quality); } catch (e) { console.warn("[휴대폰] 하늘 · 차례", e); }
   try { P.scene.updateMatrixWorld(true); window.__mFreeze?.(P.scene); } catch { /* */ }
   if (mode === "ride" && P.ride) P.ride.view = 3;                                                // 플랫폼 타기 = 늘 플랫폼 안에서 걷기 (시점 단추 없음 — 2026-12-13 사용자)
   // 내부 모형은 미리 받지 않음 — 플랫폼이 그 동에 멈췄을 때만 (체험하기를 빨리)
@@ -267,8 +270,11 @@ function afterBoot() {
 
 // 동 안: 지금 층의 가구만 그림 (층 사이가 트인 동은 위아래 한 층까지, 밖에서 볼 때는 모두)
 const OPEN_D = new Set(["C", "D", "E", "I"]);
+function drawFirst(g, v) { if (g.userData.mF === v && g.userData.mN === g.children.length) return; g.userData.mF = v; g.userData.mN = g.children.length; g.traverse((o) => { if (o.isMesh) { o.userData.mFirst = v; if (o.layers.mask === 1) o.layers.set(2); } }); }      // 층 2 = 바다 반사에는 안 그림 (방 안 · 잔 것)
 function furnCull() {
   const P = window.__p, I = P?.dongIn; if (!I?.cache) return;
+  const inP = P.mode?.() === "ride" && P.ride?.view === 3, act0 = I.isInside?.() ? I.active?.() : null;
+  for (const g of P.scene.children) { if (g.name === "주거동" && g.children.length) { drawFirst(g, -90); window.__mPre?.(g, inP && g.visible && g.position.distanceTo(P.camera.position) < 14); } else if (/동 내부$/.test(g.name)) { drawFirst(g, -60); window.__mPre?.(g, !!act0 && g.name.startsWith(act0) && g.visible); } else if (/^(마을 세부|에어컨|엘리베이터)/.test(g.name) && !g.userData.mF) { g.userData.mF = 1; g.traverse((o) => { if (o.layers.mask === 1) o.layers.set(2); }); } }     // 안에 서 있는 것부터 그림 (뒤의 마을 · 바다는 가려진 만큼 안 칠함)
   const inside = I.isInside?.(), act = I.active?.(), far = window.__mFar || 1;
   for (const [d, D] of I.cache) {
     if (!D.on) continue;
@@ -362,7 +368,7 @@ function openSheet() {
     ${m === "ride" ? `<button class="it" data-a="plat">플랫폼 바꾸기<small>지금 ${platNo}번</small></button>` : ""}
     ${m === "walk" ? `<button class="it" data-a="fly" aria-pressed="${fly}">날아다니기<i class="sw"></i></button>` : ""}
     <div class="grp"><span>시간</span><div class="chips">${times.map(([k, n]) => `<button data-time="${k}" aria-pressed="${k === curT}">${n}</button>`).join("")}</div></div>
-    <div class="grp"><span>화질</span><div class="chips">${QUAL.map(([k, n]) => `<button data-q="${k}" aria-pressed="${k === quality}">${n}</button>`).join("")}</div><p class="sub">처음엔 이 휴대폰에 맞춰 골라요. 가볍게는 배터리와 열을 아끼고, 선명하게는 최신 휴대폰에서만 권해요. 느려지면 스스로 한 단계 내려요.</p></div>
+    <div class="grp"><span>화질</span><div class="chips">${QUAL.map(([k, n]) => `<button data-q="${k}" aria-pressed="${k === quality}">${n}</button>`).join("")}</div><p class="sub">${m === "ride" ? "플랫폼 타기는 늘 선명하게로 시작해요." : "처음엔 이 휴대폰에 맞춰 골라요."} 가볍게는 배터리와 열을 아껴요. 느려지면 스스로 한 단계 내려요.</p></div>
     ${m === "walk" ? `<div class="grp"><span>걷는 속도</span><input type="range" data-k="spd" min="0.25" max="1" step="0.05" value="${window.__mspd}" aria-label="걷는 속도"></div>` : ""}
     ${m === "walk" ? `<div class="grp"><span>화각 (눈 시야)</span><input type="range" data-k="fov" min="50" max="100" step="1" value="${window.__mfov}" aria-label="화각"><p class="sub">넓게 할수록 한 번에 많이 보이고, 좁게 하면 멀미가 덜해요.</p></div>` : ""}
     <div class="grp"><span>둘러보기 감도</span><input type="range" data-k="look" min="0.5" max="2" step="0.1" value="${window.__lookK || 1}" aria-label="둘러보기 감도"></div>

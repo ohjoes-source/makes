@@ -87,6 +87,7 @@ export function installFogChunks() {
 #endif`;
 }
 // 재질에 공용 값(해 · 안개)을 붙임 — onBeforeCompile 를 이미 쓰는 재질은 그 안에서 shareUniforms(shader) 를 부를 것
+if (typeof window !== 'undefined') window.__shareU = (s) => shareUniforms(s);
 export function shareUniforms(shader) { for (const k in U) shader.uniforms[k] = U[k]; }
 // 모서리 빛 끔 (post.js 의 화면 공간 곡률 — 2026-11-28): 장면 판의 알파에 0 을 써서 '여기는 모서리 빛 없음' 으로 표시.
 //   땅(삼각형 주름) · 나무 잎 · 풀(자잘하게 반짝임) · 유리 · 물(뒤 구조의 모서리가 비쳐 보임) · 차선 칠.
@@ -372,7 +373,7 @@ export function createEnv(renderer, scene, camera = null) {
     csm.fade = true;
     // CSM 이 바꾼 빛 조각에 USE_CSM 을 모든 재질 공통으로 (setupMaterial 을 재질마다 부르지 않음 — 값은 공용 U)
     THREE.ShaderChunk.lights_pars_begin = `#ifndef USE_CSM\n#define USE_CSM 1\n#endif\n#ifndef CSM_CASCADES\n#define CSM_CASCADES ${CSM_N}\n#endif\n#ifndef CSM_FADE\n#define CSM_FADE\n#endif\n` + CSMShader.lights_pars_begin;
-    THREE.ShaderChunk.lights_fragment_begin = CSMShader.lights_fragment_begin;
+    THREE.ShaderChunk.lights_fragment_begin = CSMShader.lights_fragment_begin; const __mShGL = () => window.__mShadowGL?.(THREE.ShaderChunk, U);
     // 땅에서 튄 햇빛: 모든 빛 받는 재질 공통 (값은 공용 U.uBounce — shareUniforms 를 안 부른 재질은 0). 아래를 보는 면일수록 많이 받음 (아래 반구 보임 비율 (1 − N.y) / 2).
     THREE.ShaderChunk.lights_pars_begin = `uniform vec3 uBounce; uniform highp sampler3D tSkyV; uniform vec4 uSkyA, uSkyB; uniform float uSkyIn;
 #ifdef USE_FOG
@@ -408,6 +409,7 @@ float skyOcc( vec4 s, vec3 n ) { return clamp( ( s.r + dot( s.gba, n ) ) / ( 0.6
   irradiance += bnc; }
 #endif
 `;
+    __mShGL();
     sun.castShadow = false; scene.remove(sun); scene.remove(sun.target);
     for (const l of csm.lights) { l.shadow.camera.near = 1; l.shadow.camera.far = 6000; }
   }

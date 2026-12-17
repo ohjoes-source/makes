@@ -170,7 +170,7 @@ export async function createVegetation({ renderer, scene, field, spots, sea, obs
     const c = field.clsAt(jx, jz); if (c[0] > 40 || c[1] > 40 || c[3] < 128) continue;
     const dn = vn(jx * 0.009, jz * 0.009) * 0.7 + vn(jx * 0.03, jz * 0.03) * 0.3;
     const tp = treeAt ? treeAt(jx, jz) : null;
-    const want = tp != null ? tp * 0.97 : THREE.MathUtils.smoothstep(dn + (y - 20) * 0.006, 0.54, 0.7) * 0.85;
+    const want = tp != null ? tp * 0.97 : THREE.MathUtils.smoothstep(dn + (y - 20) * (window.__MOBILE ? 0.012 : 0.006), window.__MOBILE ? 0.47 : 0.54, window.__MOBILE ? 0.62 : 0.7) * (window.__MOBILE ? 0.95 : 0.85);
     if (hash(jx * 1.3, jz * 0.7) > want) continue;
     const dx = (field.at(jx + 2, jz) ?? y) - (field.at(jx - 2, jz) ?? y), dz = (field.at(jx, jz + 2) ?? y) - (field.at(jx, jz - 2) ?? y);
     if (Math.hypot(dx, dz) / 4 > 0.9) continue;

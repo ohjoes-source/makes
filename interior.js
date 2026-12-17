@@ -56,7 +56,7 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
   const CEIL = new Set(["concrete_slab", "concrete_core"]);                   // 아래를 보는 면(천장) = 흰 칠 (노출 콘크리트로 계획한 concrete_exposed 는 그대로)
   // 실내등 (빛을 장면에 더하지 않고 — 재질 셰이더가 다시 만들어지지 않게): 모형의 등(재질 light) 자리마다 가까운 12개를 균일 변수로 → 실내 재질이 직접 더함
   //   등이 있는 실의 윤곽 상자 밖(벽 너머 옆 실) · 등 위 · 아래층은 안 비춤
-  const NL = 12;
+  const NL = window.__MOBILE ? 4 : 12;
   const LU = { uLp: { value: Array.from({ length: NL }, () => new THREE.Vector4(0, -1e6, 0, 0.01)) }, uLb: { value: Array.from({ length: NL }, () => new THREE.Vector4(1, 1, -1, -1)) },
     uLn: { value: 0 }, uLc: { value: new THREE.Color(1.0, 0.83, 0.66) }, uLi: { value: 2.5 }, uLe: { value: 1.0 }, uInK: { value: 0 }, uAq: { value: new THREE.Vector4(0, 0, 1, 0) } };      // uAq = 수조가 둘레를 비추는 물빛 (축 u · v, 반지름, 세기)
   // 창 빛 (2026-11-30 30차): 지금 실의 바깥 창(유리 — 한쪽은 실 · 다른 쪽은 실 밖)마다 사각 면광원 — 창 가까이는 밝고 안쪽으로 갈수록 어두워지는 낮빛
@@ -113,11 +113,11 @@ export function createInterior({ scene, man, phys, player, dongMeshes, field, hu
       w = max( w - 0.03, 0.0 ); w /= ( w.x + w.y + w.z );
       TS s; s.c = vec3( 0.0 ); s.a = vec3( 0.0 ); vec3 n = vec3( 0.0 );
       if ( w.x > 0.0 ) { vec2 u = P.zy / sc, gx = gDX.zy / sc, gy = gDY.zy / sc; s.c += textureGrad( tAD, vec3( u, L ), gx, gy ).rgb * w.x; s.a += textureGrad( tAA, vec3( u, L ), gx, gy ).rgb * w.x;
-        vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.zy, abs( t.z ) * N.x ); n += t.zyx * w.x; }
+        if ( dot( gDX, gDX ) + dot( gDY, gDY ) < 0.0016 ) { vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.zy, abs( t.z ) * N.x ); n += t.zyx * w.x; } else n += N * w.x; }
       if ( w.y > 0.0 ) { vec2 u = P.xz / sc, gx = gDX.xz / sc, gy = gDY.xz / sc; s.c += textureGrad( tAD, vec3( u, L ), gx, gy ).rgb * w.y; s.a += textureGrad( tAA, vec3( u, L ), gx, gy ).rgb * w.y;
-        vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.xz, abs( t.z ) * N.y ); n += t.xzy * w.y; }
+        if ( dot( gDX, gDX ) + dot( gDY, gDY ) < 0.0016 ) { vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.xz, abs( t.z ) * N.y ); n += t.xzy * w.y; } else n += N * w.y; }
       if ( w.z > 0.0 ) { vec2 u = P.xy / sc, gx = gDX.xy / sc, gy = gDY.xy / sc; s.c += textureGrad( tAD, vec3( u, L ), gx, gy ).rgb * w.z; s.a += textureGrad( tAA, vec3( u, L ), gx, gy ).rgb * w.z;
-        vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.xy, abs( t.z ) * N.z ); n += t * w.z; }
+        if ( dot( gDX, gDX ) + dot( gDY, gDY ) < 0.0016 ) { vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.xy, abs( t.z ) * N.z ); n += t * w.z; } else n += N * w.z; }
       s.n = normalize( n + 1e-5 );
       float al = uArchAvg[ int( L + 0.5 ) ];
       s.d = dot( s.c, vec3( 0.299, 0.587, 0.114 ) ) / max( al, 0.03 );

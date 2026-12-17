@@ -93,8 +93,8 @@ if (["msaa", "none"].includes(new URLSearchParams((window.__MQ ?? location.searc
 
 const QUALITY = {
   // MSAA 는 TAA 와 함께라 2 로 (4 → 2: 1080p 에서 GPU 1ms 덜, 2026-11-26 FPS 점검)
-  high: { name: "높음", maxScale: Math.min(window.__MOBILE ? 2.2 : 1.25, devicePixelRatio || 1), shadow: 4096, samples: window.__MOBILE ? 0 : 2, bloom: 0.055, ao: 0.85 },
-  mid: { name: "보통", maxScale: window.__MOBILE ? 1.7 : 0.9, shadow: 2048, samples: window.__MOBILE ? 0 : 2, bloom: 0.05, ao: 0.8 },
+  high: { name: "높음", maxScale: Math.min(window.__MOBILE ? 2.6 : 1.25, devicePixelRatio || 1), shadow: 4096, samples: window.__MOBILE ? 0 : 2, bloom: 0.055, ao: 0.85 },
+  mid: { name: "보통", maxScale: window.__MOBILE ? 2.0 : 0.9, shadow: 2048, samples: window.__MOBILE ? 0 : 2, bloom: 0.05, ao: 0.8 },
   low: { name: "낮음", maxScale: window.__MOBILE ? 1.25 : 0.7, shadow: 2048, samples: 0, bloom: 0.045, ao: 0, refl: false },
 };
 let quality = QUALITY[Q.get("q")] ? Q.get("q") : "high";
@@ -103,7 +103,7 @@ let fps = null, cpuMs = 0;
 // 화소 예산 (2026-12-03 FPS 점검 — 3440×1440 모니터에서 한 장 15ms): 안쪽 렌더 화소 수를 PX_BUDGET 까지만 (그 위는 TAA · 선명도로 키워 보여 줌).
 //   1920×1080 · 2560×1440 은 거의 그대로(100% · 95%), 3440×1440 = 82%, 4K = 63%. 주소 ?px=<백만 화소> (0 = 제한 없음).
 const PX_BUDGET0 = Q.get("px") != null ? +Q.get("px") * 1e6 : 2.9e6;
-const pxCap = () => { const a = view.clientWidth * view.clientHeight, PX_BUDGET = window.__MOBILE ? ({ low: 0.6, mid: 1.05, high: 1.8 }[quality] || 0.6) * 1e6 : PX_BUDGET0; return PX_BUDGET > 0 && a > 0 ? Math.sqrt(PX_BUDGET / a) : 9; };
+const pxCap = () => { const a = view.clientWidth * view.clientHeight, PX_BUDGET = window.__MOBILE ? ({ low: 0.6, mid: 1.4, high: 2.4 }[quality] || 0.6) * 1e6 : PX_BUDGET0; return PX_BUDGET > 0 && a > 0 ? Math.sqrt(PX_BUDGET / a) : 9; };
 let resizeHook = null;
 function resize() {
   const w = view.clientWidth, h = view.clientHeight;
@@ -387,7 +387,7 @@ async function boot() {
       skirtLand.push([jx, y, jz]);
     }
     log(`바깥 숲 (위성사진) ${skirtLand.length}그루`);
-  } else { const p = skirt.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+  } else if (window.__MOBILE && window.__mForest && skirt.userData.at) { window.__mForest(skirt.userData.at, rect, SEA, skirtLand); } else { const p = skirt.geometry.attributes.position; for (let i = 0; i < p.count; i += 3) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
       const inside = x > rect.x0 && x < rect.x1 && z > rect.z0 && z < rect.z1; if (inside || y < SEA + 6) continue;
       const d = Math.max(rect.x0 - x, x - rect.x1, rect.z0 - z, z - rect.z1); if (d > 1800 || Math.sin(x * 12.9 + z * 78.2) > 0.2) continue; skirtLand.push([x, y, z]); if (skirtLand.length > 2500) break; } }
   water.refl.occ = hmAll;                                                  // 반사: 바다가 가려졌으면 안 그림
@@ -1060,7 +1060,7 @@ async function boot() {
     live: () => { const s = fps.summary().all, sz = renderer.getDrawingBufferSize(new THREE.Vector2()); return { fps: Math.round(1000 / Math.max(1, s.avg_ms)), ms: s.avg_ms, low: s.low1_fps, cpu: cpuMs, w: sz.x, h: sz.y, scale, gpu: fps.summary().gpu || "" }; } });
   let slow = 0, steady = 0, lastCheck = performance.now();
   const capOf = () => Math.min(QUALITY[quality].maxScale, pxCap()) * (settings?.state?.rscale ?? 1);         // 렌더 배율 (설정 창) × min(품질의 최대 배율, 화소 예산)
-  const mAdapt = window.__MOBILE ? window.__mAdaptMake({ get: () => ({ scale, max: capOf(), quality, cpu: cpuMs }), set: (s) => { scale = s; resize(); }, down: () => { quality = quality === "high" ? "mid" : "low"; scale = M_START[quality]; applyQuality(); resize(); window.__mqDown?.(quality); } }) : null;
+  const mAdapt = window.__MOBILE ? window.__mAdaptMake({ get: () => ({ scale, max: capOf(), quality, cpu: cpuMs }), set: (s) => { scale = s; resize(); }, down: () => { quality = quality === "high" ? "mid" : "low"; scale = Math.min(scale, M_START[quality]); applyQuality(); resize(); window.__mqDown?.(quality); } }) : null;
   function adapt(now) {
     if (mAdapt) { mAdapt(now); return; }
     if (now - lastCheck < 1000) return;

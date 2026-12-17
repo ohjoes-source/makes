@@ -781,6 +781,10 @@ export function terrainMaterial(tex, field, sea) {
         Smp fo = smp0(); if ( wFo > 0.001 || fl.r > 0.25 ) fo = smp( 1.0, P.xz, dPx, dPy, 3.15 );
         Smp nat = fo; if ( wFo < 0.999 ) { Smp gr = smp( 0.0, P.xz, dPx, dPy, 2.0 ); nat = mixS( gr, fo, wFo ); }
         nat.c *= mix( vec3( 0.84, 1.0, 0.6 ), vec3( 1.0, 1.0, 0.74 ), n2 );             // 큰 얼룩 (짙은 풀 · 마른 풀) — 여름 남해안 초록
+        if ( uOrthoOn < 0.5 ) { float nl = dot( nat.c, vec3( 0.3, 0.59, 0.11 ) ), dC = distance( cameraPosition, P ), hillK = smoothstep( uSea + 14.0, uSea + 34.0, P.y ), farK = smoothstep( 60.0, 260.0, dC );
+          vec3 gr = mix( mix( vec3( 0.92, 1.16, 0.40 ), vec3( 1.12, 1.14, 0.52 ), n2 ), vec3( 0.66, 0.98, 0.40 ), max( wFo, hillK * 0.8 ) );
+          float can = pnoise( P.xz * 0.17 ) * 0.6 + pnoise( P.xz * 0.43 + 7.0 ) * 0.4; vec3 woods = vec3( 0.052, 0.088, 0.028 ) * ( 0.45 + 1.1 * can ) * ( 0.8 + 0.4 * n1 );
+          nat.c = mix( mix( nat.c, nl * gr, 0.85 ), woods, hillK * farK * 0.9 * smoothstep( 0.18, 0.34, n1 + 0.2 * hillK ) ); }
         float sandT = max( 1.0 - smoothstep( uSea + 0.6, uSea + 2.6 + 1.2 * n3, P.y ), smoothstep( 0.35, 0.75, cl.b + ( n3 - 0.5 ) * 0.35 ) ) * ( 1.0 - cl.r ) * ( 1.0 - cl.g );   // 물가 + OSM 해변
         if ( sandT > 0.001 ) nat = mixS( nat, smp( 2.0, P.xz, dPx, dPy, 15.0 ), sandT );
         float wRk = smoothstep( 0.42, 0.7, slope + 0.1 * n2 );
@@ -945,9 +949,9 @@ export function terrainMaterial(tex, field, sea) {
         }
         { // 초록이 빨강 · 파랑보다 튀는 만큼을 덜어 올리브 쪽으로 (도로 · 보도는 그대로) — 위성 색조를 입힌 뒤에도 풀이 형광색이 되지 않게
           float gx = max( diffuseColor.g - max( diffuseColor.r, diffuseColor.b ), 0.0 ) * ( 1.0 - max( cl.r, cl.g ) ) * ( 1.0 - 0.65 * fmK );   // (논 벼는 연두를 살림)
-          diffuseColor.r += 0.52 * gx; diffuseColor.g -= 0.24 * gx; diffuseColor.b += 0.12 * gx; }
-        if ( uLawn > 0.001 ) {                                                    // 짧은 잔디가 깔린 땅 (시작 장면 — 풀 포기 사이로 흙이 비치지 않게): 잔 잎 결 · 얼룩
-          float lw = uLawn * ( 1.0 - smoothstep( 0.08, 0.3, max( cl.r, cl.g ) ) ) * ( 1.0 - fmK ) * ( 1.0 - ydK ) * ( 1.0 - pzK ) * ( 1.0 - wlK ) * ( 1.0 - sandT ) * ( 1.0 - smoothstep( 0.2, 0.4, slope ) ) * smoothstep( 0.45, 0.6, cl.a );
+          gx *= uOrthoOn < 0.5 ? 0.45 : 1.0; diffuseColor.r += 0.52 * gx; diffuseColor.g -= 0.24 * gx; diffuseColor.b += 0.12 * gx; }
+        if ( uOrthoOn < 0.5 || uLawn > 0.001 ) {                                                    // 짧은 잔디가 깔린 땅 (시작 장면 — 풀 포기 사이로 흙이 비치지 않게): 잔 잎 결 · 얼룩
+          float lw = max( uLawn, uOrthoOn < 0.5 ? 0.62 * ( 1.0 - smoothstep( 30.0, 130.0, distance( cameraPosition, P ) ) ) * ( 1.0 - smoothstep( 0.2, 0.7, wFo ) * 0.5 ) : 0.0 ) * ( 1.0 - smoothstep( 0.08, 0.3, max( cl.r, cl.g ) ) ) * ( 1.0 - fmK ) * ( 1.0 - ydK ) * ( 1.0 - pzK ) * ( 1.0 - wlK ) * ( 1.0 - sandT ) * ( 1.0 - smoothstep( 0.2, 0.4, slope ) ) * smoothstep( 0.45, 0.6, cl.a );
           float bl = pnoise( P.xz * vec2( 31.0, 47.0 ) ) * 0.6 + pnoise( P.xz * vec2( 83.0, 61.0 ) + 3.0 ) * 0.4;
           diffuseColor.rgb = mix( diffuseColor.rgb, mix( vec3( 0.026, 0.043, 0.010 ), vec3( 0.085, 0.115, 0.032 ), bl * bl ) * ( 0.75 + 0.5 * n2 ), lw * 0.94 ); }
         gTN = S.n; gRough = clamp( S.a.g, 0.35, 1.0 ); gAO = S.a.r; gWallK = wlK;

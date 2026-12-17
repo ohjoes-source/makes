@@ -15,7 +15,7 @@
 import * as THREE from "three";
 import { U } from "./env.js";
 
-const N = 256, C = 4, G = 9.81, LOG2N = 8;
+const N = window.__MOBILE ? 128 : 256, C = 4, G = 9.81, LOG2N = window.__MOBILE ? 7 : 8;
 export const CASCADE_SIZES = [733, 157, 33.3, 7.1];
 const FSQ = /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }`;
 

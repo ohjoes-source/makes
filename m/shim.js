@@ -43,7 +43,7 @@
       return u;
     })();
     cache.set(file, job);
-    job.catch(() => cache.delete(file));
+    job.then(() => setTimeout(() => cache.delete(file), 4000), () => cache.delete(file));   // 다 읽은 원본은 놓아 줌 (2026-12-17: 모형 원본 110MB 를 끝까지 쥐고 있었음 — 다시 필요하면 브라우저 저장분에서)
     return job;
   }
   const typeOf = (p) => (/\.json$/i.test(p) ? "application/json" : /\.png$/i.test(p) ? "image/png" : /\.jpe?g$/i.test(p) ? "image/jpeg" : "application/octet-stream");

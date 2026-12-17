@@ -38,7 +38,7 @@ export function createGreenhouses({ field, sea = 0, blocked = null, log = () => 
   const tube = new THREE.ExtrudeGeometry(arch, { depth: 10, bevelEnabled: false, steps: 1, curveSegments: 1 }); tube.translate(0, 0, -5); tube.rotateY(Math.PI / 2);   // (밀어낸 방향 → x)
   const geo = mergeGeometries([tube.index ? tube.toNonIndexed() : tube]);
   const mat = new THREE.MeshStandardMaterial({ color: 0xe8ebe6, roughness: 0.32, metalness: 0, side: THREE.DoubleSide });
-  mat.onBeforeCompile = (sh) => {
+  mat.onBeforeCompile = (sh) => { window.__shareU?.(sh);
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGL;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGL = position;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGL;").replace("#include <color_fragment>", `#include <color_fragment>
       { float fw = fwidth( vGL.x ) + 1e-4, rib = 1.0 - smoothstep( 0.02, 0.02 + fw * 1.5, abs( fract( vGL.x / 1.25 + 0.5 ) - 0.5 ) * 1.25 );   // 아치 살 (1.25m)

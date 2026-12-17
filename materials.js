@@ -124,7 +124,7 @@ export function glassMaterial({ interior = true, glow = null, seen = null } = {}
       }
       ${seen ? `{   // 방 안에서도 유리가 있는 것이 보이게 (2026-12-15 사용자): 엷은 막 + 비스듬히 볼수록 밝아지는 반사 + 보는 쪽을 따라 흐르는 넓은 빛결 (비치는 재질은 반사까지 투명도만큼 옅어져 거의 안 보였음)
         vec3 rdW = normalize( vGWP - cameraPosition ), fnW = normalize( cross( dFdx( vGWP ), dFdy( vGWP ) ) ), rr = reflect( rdW, fnW );
-        float c1 = abs( dot( rdW, fnW ) ), fz = 0.04 + 0.96 * pow( 1.0 - c1, 5.0 ), q = dot( rr, vec3( 0.52, 1.15, 0.34 ) ) * 3.1 + dot( vGWP.xz, vec2( 0.11, 0.07 ) );
+        float c1 = abs( dot( rdW, fnW ) ), fz = 0.04 + 0.96 * pow( 1.0 - c1, 5.0 ), q = dot( rdW, vec3( 0.52, -1.15, 0.34 ) ) * 3.1 + dot( vGWP.xz, vec2( 0.11, 0.07 ) );
         float st = smoothstep( 0.74, 0.80, sin( q ) ) * 0.75 + smoothstep( 0.90, 0.94, sin( q * 1.7 + 1.3 ) ) * 0.5;                 // 큰 빛결 둘
         float day = 1.0 - 0.9 * uNight; vec3 sky = mix( uFogColor, vec3( 0.80, 0.90, 0.94 ), 0.5 ) * day + vec3( 0.95, 0.72, 0.48 ) * 0.22 * uNight;
         float a2 = uSeen * ( 0.022 + 0.062 * st + 0.34 * fz ); outgoingLight = mix( outgoingLight, sky, a2 / max( a2 + diffuseColor.a, 1e-3 ) ); diffuseColor.a = a2 + diffuseColor.a * ( 1.0 - a2 ); }` : ""}
@@ -170,6 +170,11 @@ export function archMaterial(variant = "dong", gi = null) {                     
         uniform highp sampler2DArray tAD, tAN, tAA; uniform float uArchOn; uniform float uWet; uniform float uInterior;
         ${NOISE_GLSL}
         struct TS { vec3 c; vec3 n; vec3 a; float d; };
+        #ifdef ARCH_HOUSE
+          #define TNRM false
+        #else
+          #define TNRM ( dot( gDX, gDX ) + dot( gDY, gDY ) < 0.0016 )
+        #endif
         uniform float uArchAvg[8];                                                    // 층마다 질감 평균 밝기 (CPU 에서 미리)
         vec3 gDX, gDY;                                                             // 위치 미분 (분기 밖에서 구해 textureGrad 로 — 분기 안 밉맵이 깨지지 않게)
         TS tri( float L, vec3 P, vec3 N, float sc ) {                              // 삼면 투영 — 무게가 작은 면은 건너뜀 (큰 면은 보통 한 면만 읽음)
@@ -177,11 +182,11 @@ export function archMaterial(variant = "dong", gi = null) {                     
           w = max( w - 0.03, 0.0 ); w /= ( w.x + w.y + w.z );
           TS s; s.c = vec3( 0.0 ); s.a = vec3( 0.0 ); vec3 n = vec3( 0.0 );
           if ( w.x > 0.0 ) { vec2 u = P.zy / sc, gx = gDX.zy / sc, gy = gDY.zy / sc; s.c += textureGrad( tAD, vec3( u, L ), gx, gy ).rgb * w.x; s.a += textureGrad( tAA, vec3( u, L ), gx, gy ).rgb * w.x;
-            vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.zy, abs( t.z ) * N.x ); n += t.zyx * w.x; }
+            if ( TNRM ) { vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.zy, abs( t.z ) * N.x ); n += t.zyx * w.x; } else n += N * w.x; }
           if ( w.y > 0.0 ) { vec2 u = P.xz / sc, gx = gDX.xz / sc, gy = gDY.xz / sc; s.c += textureGrad( tAD, vec3( u, L ), gx, gy ).rgb * w.y; s.a += textureGrad( tAA, vec3( u, L ), gx, gy ).rgb * w.y;
-            vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.xz, abs( t.z ) * N.y ); n += t.xzy * w.y; }
+            if ( TNRM ) { vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.xz, abs( t.z ) * N.y ); n += t.xzy * w.y; } else n += N * w.y; }
           if ( w.z > 0.0 ) { vec2 u = P.xy / sc, gx = gDX.xy / sc, gy = gDY.xy / sc; s.c += textureGrad( tAD, vec3( u, L ), gx, gy ).rgb * w.z; s.a += textureGrad( tAA, vec3( u, L ), gx, gy ).rgb * w.z;
-            vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.xy, abs( t.z ) * N.z ); n += t * w.z; }
+            if ( TNRM ) { vec3 t = textureGrad( tAN, vec3( u, L ), gx, gy ).rgb * 2.0 - 1.0; t = vec3( t.xy + N.xy, abs( t.z ) * N.z ); n += t * w.z; } else n += N * w.z; }
           s.n = normalize( n + 1e-5 );
           float al = uArchAvg[ int( L + 0.5 ) ];
           s.d = dot( s.c, vec3( 0.299, 0.587, 0.114 ) ) / max( al, 0.03 );
@@ -227,7 +232,7 @@ export function archMaterial(variant = "dong", gi = null) {                     
             // 기본 재료 — 사진 질감(금 · 얼룩 · 기포)은 쓰지 않고 실제 재료의 줄눈 · 색 차만 (2026-11-26 사용자: 재질이 이상하고 어색함).
             //   브릿지 = 노출 콘크리트(거푸집 줄눈 · 폼타이 구멍) + 걷는 면 = 화강석 판석 / 동 = 매끈한 칠 마감 / 주거동 = 칠한 패널 / 빨강 = 반광 도장 강판
             float cloud = pnoise( P.xz * 0.33 + P.y * 0.19 ) * 0.6 + pnoise( P.xy * 1.7 + P.z * 0.9 ) * 0.4;
-            float streak = pnoise( vec2( ( P.x + P.z ) * 1.1, P.y * 0.07 + 3.0 ) ) * pnoise( vec2( ( P.x - P.z ) * 0.35, P.y * 0.02 ) );
+            float streak = vKind < 1.5 ? pnoise( vec2( ( P.x + P.z ) * 1.1, P.y * 0.07 + 3.0 ) ) * pnoise( vec2( ( P.x - P.z ) * 0.35, P.y * 0.02 ) ) : 0.0;
             float side = 1.0 - abs( NW.y );
             vec3 tN = NW; float tNS = 0.0, tAO = 1.0;
             #if defined( ARCH_BRIDGE )
@@ -243,7 +248,7 @@ export function archMaterial(variant = "dong", gi = null) {                     
               // 다리를 따라간 좌표 (s 길이 · u 옆) — 결합부처럼 좌표가 튀는 삼각형은 예전대로
               vec2 su = vSU.xy, sdx = dFdx( su ), sdy = dFdy( su ); float suR = ( length( sdx ) + length( sdy ) ) / max( length( dFdx( P ) ) + length( dFdy( P ) ), 1e-6 ); bool onSU = vSU.z > 0.99 && suR < 1.8;
               if ( onSU && abs( NW.y ) < 0.7 ) { bq.x = su.x; bfw = max( fwidth( bq ), vec2( 1e-4 ) ); bpx = max( bfw.x, bfw.y ); bsg = floor( bq.x / 3.6 ); bse = min( fract( bq.x / 3.6 ), 1.0 - fract( bq.x / 3.6 ) ) * 3.6; segJ = mix( smoothstep( 0.0, 0.008 + bfw.x, bse ), 1.0, smoothstep( 0.05, 0.25, bpx ) ); segT = mix( 0.955 + 0.09 * aHash( vec2( bsg, 7.0 + sign( su.y ) ) ), 1.0, smoothstep( 0.2, 0.8, bpx ) ); }
-              if ( deck > 0.5 && onSU ) {                         // 보행로 = 다리 방향으로 깐 화강석 (0.9 × 0.3 엇갈림) · 10m 마다 짙은 돌 띠 + 신축 이음 · 레일 쪽 배수 홈
+              if ( vKind > 1.5 ) { cWhite = vc; } else if ( deck > 0.5 && onSU ) {                         // 보행로 = 다리 방향으로 깐 화강석 (0.9 × 0.3 엇갈림) · 10m 마다 짙은 돌 띠 + 신축 이음 · 레일 쪽 배수 홈
                 vec2 cs = vec2( 0.9, 0.3 ); float row = floor( su.y / cs.y ); vec2 g = vec2( su.x / cs.x + 0.37 * mod( row, 3.0 ), su.y / cs.y ), id = floor( g ), f = fract( g ), e = min( f, 1.0 - f ) * cs, fw = max( fwidth( su ), vec2( 1e-4 ) ); float px = max( fw.x, fw.y ), far = smoothstep( 0.06, 0.3, px );
                 float jt = mix( smoothstep( 0.001, 0.004 + fw.x, e.x ) * smoothstep( 0.001, 0.004 + fw.y, e.y ), 0.96, far ), h = aHash( id ), h2 = aHash( id + 5.3 );
                 vec3 gt = textureGrad( tAD, vec3( su / 1.8 + vec2( h, h2 ), 2.0 ), sdx / 1.8, sdy / 1.8 ).rgb; float gd = clamp( dot( gt, vec3( 0.3, 0.59, 0.11 ) ) / max( uArchAvg[ 2 ], 0.03 ), 0.7, 1.3 ), spk = mix( 0.9 + 0.2 * pnoise( su * 90.0 ) , 1.0, smoothstep( 0.004, 0.02, px ) );
@@ -264,10 +269,10 @@ export function archMaterial(variant = "dong", gi = null) {                     
                 gAR = clamp( T.a.g, 0.6, 0.92 ); tN = T.n; tNS = 0.45; tAO = mix( 1.0, T.a.r, 0.4 ); }
             #elif defined( ARCH_HOUSE )
               // 주거동 기본(흰 패널 · 흰 실내 벽): 고운 칠 결
-              TS Tw = tri( 2.0, TP, TN, 2.0 ); vec3 cWhite = vc * 0.93 * mix( 1.0, clamp( Tw.d, 0.85, 1.12 ), 0.45 ); gAR = clamp( 0.3 + 0.35 * Tw.a.g, 0.35, 0.7 ); tAO = mix( 1.0, Tw.a.r, 0.3 );
+              vec3 cWhite = vc; if ( vKind < 0.5 ) { TS Tw = tri( 2.0, TP, TN, 2.0 ); cWhite = vc * 0.93 * mix( 1.0, clamp( Tw.d, 0.85, 1.12 ), 0.45 ); gAR = clamp( 0.3 + 0.35 * Tw.a.g, 0.35, 0.7 ); tAO = mix( 1.0, Tw.a.r, 0.3 ); }
             #else
               // 동 기본(흰 벽): 흰 스터코 — 고운 흙손 결
-              TS Tw = tri( 2.0, TP, TN, 2.0 ); vec3 cWhite = vc * 0.95 * mix( 1.0, clamp( Tw.d, 0.82, 1.14 ), 0.6 ); gAR = clamp( Tw.a.g, 0.6, 0.92 ); tN = Tw.n; tNS = 0.55 * white; tAO = mix( 1.0, Tw.a.r, 0.4 );
+              vec3 cWhite = vc; if ( vKind < 0.5 ) { TS Tw = tri( 2.0, TP, TN, 2.0 ); cWhite = vc * 0.95 * mix( 1.0, clamp( Tw.d, 0.82, 1.14 ), 0.6 ); gAR = clamp( Tw.a.g, 0.6, 0.92 ); tN = Tw.n; tNS = 0.55 * white; tAO = mix( 1.0, Tw.a.r, 0.4 ); }
             #endif
             vec3 cOther = vc * ( 0.97 + 0.05 * cloud );
             vec3 cRed = vc * vec3( 0.84, 0.6, 0.54 ) * ( 0.98 + 0.03 * cloud );

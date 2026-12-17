@@ -20,7 +20,7 @@ export function createPlatform({ house, urls, sound, log = () => {} }) {
         gl_FragColor.rgb += vColor.rgb * vec3( 1.0, 0.9, 0.76 ) * sl * 0.62 * uShaft; }
       else if ( vLP.y > 0.2 ) { vec3 sn = normalize( vLN ); gl_FragColor.rgb += vColor.rgb * uGiSky * ( 0.42 + 0.3 * sn.y ); }`;   // 레일 위(머리칸 · 발판)는 바깥 — 구울 때 브릿지 상판이 덮은 것으로 계산돼 발판 막이벽이 새까맸음 (2026-12-16)
   const giArch = () => { if (gi) return gi; gi = archMaterial("house", GIU); const ob = gi.onBeforeCompile, ok = gi.customProgramCacheKey;
-    gi.onBeforeCompile = (sh, r) => { ob.call(gi, sh, r); sh.uniforms.uShaft = uShaft; sh.fragmentShader = "uniform mat4 projectionMatrix; uniform float uShaft;\n" + sh.fragmentShader.replace(/\}\s*$/, SHAFT + CUT_DEPTH + "\n}"); };
+    gi.onBeforeCompile = (sh, r) => { ob.call(gi, sh, r); sh.uniforms.uShaft = uShaft; sh.fragmentShader = "uniform mat4 projectionMatrix; uniform float uShaft;\n" + sh.fragmentShader.replace(/\}\s*$/, SHAFT + (window.__MOBILE ? "" : CUT_DEPTH) + "\n}"); };
     gi.customProgramCacheKey = () => ok() + "-cd4"; return gi; };
   const CUT_FILL = "if ( uCutFill > 0.0 && ! gl_FrontFacing ) gl_FragColor.rgb = mix( gl_FragColor.rgb, uCutCol, uCutFill );";   // 가구 · 승강기 칸도 잘린 속을 칠함
   const giStd = (o) => { const m = new THREE.MeshStandardMaterial(o); m.onBeforeCompile = (sh) => { shareUniforms(sh); Object.assign(sh.uniforms, GIU);
